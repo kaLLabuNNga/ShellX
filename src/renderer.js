@@ -12,6 +12,8 @@ let managerOpen = true;
 let activeManager = 'sessions';
 let editingCommandId = null;
 let commands = loadCommands();
+let terminalFitFrame = null;
+let connectionInProgress = false;
 
 // Keep credentials from a previous renderer session out of the next launch.
 $('host').value = '';
@@ -44,6 +46,7 @@ function updateManagerPanel() {
   $('openCommands').classList.toggle('active', managerOpen && activeManager === 'commands');
   $('openSessions').setAttribute('aria-pressed', String(managerOpen && activeManager === 'sessions'));
   $('openCommands').setAttribute('aria-pressed', String(managerOpen && activeManager === 'commands'));
+  scheduleActiveTerminalFit();
 }
 
 function renderSessionManager() {
@@ -156,13 +159,36 @@ function closeCommandForm() {
 
 function activeSession() { return sessions.get(activeSessionId); }
 
+function fitActiveTerminal() {
+  const session = activeSession();
+  if (!session) return;
+  session.fit.fit();
+  $('dimensions').textContent = `${session.terminal.cols} × ${session.terminal.rows}`;
+  if (session.status === 'connected') window.nodebox.resize(session.id, session.terminal.cols, session.terminal.rows);
+}
+
+function scheduleActiveTerminalFit() {
+  if (terminalFitFrame !== null) return;
+  terminalFitFrame = requestAnimationFrame(() => {
+    terminalFitFrame = null;
+    fitActiveTerminal();
+  });
+}
+
+function updateLoggingButton(active) {
+  const logging = $('logging');
+  const label = active ? 'Stop logging' : 'Start logging';
+  logging.classList.toggle('recording', active);
+  logging.setAttribute('aria-label', label);
+  logging.title = label;
+}
+
 function setLoggingState(session, active, filePath = null) {
   session.logging = active;
   session.logPath = filePath || session.logPath;
   if (session.id === activeSessionId) {
     $('logging').disabled = session.status !== 'connected';
-    $('logging').classList.toggle('recording', active);
-    $('logging').querySelector('span:last-child').textContent = active ? 'Stop logging' : 'Start logging';
+    updateLoggingButton(active);
   }
 }
 
@@ -176,16 +202,14 @@ function selectSession(sessionId) {
   }
   $('welcome').classList.add('hidden');
   $('logging').disabled = session.status !== 'connected';
-  $('logging').classList.toggle('recording', session.logging);
-  $('logging').querySelector('span:last-child').textContent = session.logging ? 'Stop logging' : 'Start logging';
+  updateLoggingButton(session.logging);
   $('dimensions').textContent = `${session.terminal.cols} × ${session.terminal.rows}`;
   if (session.status === 'connected') setStatus(`Connected · ${session.username ? `${session.username}@` : ''}${session.host}:${session.port}`, 'connected');
   else setStatus(session.statusText || 'Connecting…', session.status === 'error' ? 'error' : 'connecting');
   renderSessionManager();
+  scheduleActiveTerminalFit();
   requestAnimationFrame(() => {
-    session.fit.fit();
     session.terminal.focus();
-    if (session.status === 'connected') window.nodebox.resize(session.id, session.terminal.cols, session.terminal.rows);
   });
 }
 
@@ -205,8 +229,7 @@ function removeSession(sessionId, disconnect = true) {
     else {
       $('welcome').classList.remove('hidden');
       $('logging').disabled = true;
-      $('logging').classList.remove('recording');
-      $('logging').querySelector('span:last-child').textContent = 'Start logging';
+      updateLoggingButton(false);
       setStatus('Ready');
       $('dimensions').textContent = '— × —';
     }
@@ -313,6 +336,7 @@ function handleAuthInput(session, data) {
 }
 
 async function connect() {
+  if (connectionInProgress) return;
   const host = $('host').value.trim();
   const port = Number($('port').value || 22);
   const username = $('username').value.trim();
@@ -322,9 +346,9 @@ async function connect() {
   if (authType === 'key' && !selectedKey) { showToast('Choose an SSH private key first.'); return; }
   if (!Number.isInteger(port) || port < 1 || port > 65535) { $('port').focus(); showToast('Enter a valid port from 1 to 65535.'); return; }
 
+  connectionInProgress = true;
   const id = crypto.randomUUID();
   const session = createSessionTab({ id, host, port, username });
-  $('connect').disabled = true;
   try {
     session.fit.fit();
     await window.nodebox.connect({
@@ -347,12 +371,15 @@ async function connect() {
     session.terminal.writeln(`\r\n\x1b[31mConnection failed: ${error.message}\x1b[0m`);
     if (activeSessionId === id) setStatus(`Connection failed · ${error.message}`, 'error');
   } finally {
-    $('connect').disabled = false;
+    connectionInProgress = false;
   }
 }
 
-$('connect').addEventListener('click', connect);
-$('host').addEventListener('keydown', (event) => { if (event.key === 'Enter') connect(); });
+$('host').addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  connect();
+});
 
 function updateAuthForm() {
   const type = $('authType').value;
@@ -456,7 +483,8 @@ window.nodebox.onSessionEvent((event) => {
     if (activeSessionId === session.id) {
       setStatus(`Connected · ${event.username ? `${event.username}@` : ''}${event.host}:${event.port}`, 'connected');
       $('logging').disabled = false;
-      requestAnimationFrame(() => { session.fit.fit(); window.nodebox.resize(session.id, session.terminal.cols, session.terminal.rows); });
+      updateLoggingButton(session.logging);
+      scheduleActiveTerminalFit();
     }
   }
   if (event.type === 'auth-prompt') {
@@ -491,16 +519,10 @@ window.nodebox.onSessionEvent((event) => {
     session.tab.querySelector('.tab-state').classList.remove('connected');
     session.tab.querySelector('.tab-state').classList.add('error');
     renderSessionManager();
-    if (activeSessionId === session.id) { $('logging').disabled = true; setStatus('Disconnected', 'idle'); }
+    if (activeSessionId === session.id) { $('logging').disabled = true; updateLoggingButton(false); setStatus('Disconnected', 'idle'); }
   }
 });
 
-window.addEventListener('resize', () => {
-  const session = activeSession();
-  if (!session) return;
-  requestAnimationFrame(() => {
-    session.fit.fit();
-    $('dimensions').textContent = `${session.terminal.cols} × ${session.terminal.rows}`;
-    if (session.status === 'connected') window.nodebox.resize(session.id, session.terminal.cols, session.terminal.rows);
-  });
-});
+const terminalAreaObserver = new ResizeObserver(() => scheduleActiveTerminalFit());
+terminalAreaObserver.observe($('terminals'));
+window.addEventListener('resize', scheduleActiveTerminalFit);

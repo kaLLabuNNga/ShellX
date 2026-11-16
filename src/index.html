@@ -9,25 +9,24 @@
   <body>
     <div id="app">
       <header class="topbar">
-        <div class="brand"><span class="brand-mark">N</span><span>NODEBOX</span></div>
+        <div class="brand" aria-label="Nodebox"><span class="brand-mark" aria-hidden="true">N</span></div>
         <div class="quick-connect">
-          <input id="host" class="host-input" placeholder="IP address or DNS name" aria-label="IP address or DNS name" />
+          <input id="host" class="host-input" placeholder="IP address or DNS name" title="Press Enter to connect" aria-label="IP address or DNS name. Press Enter to connect." />
           <span class="protocol-badge" aria-label="Connection protocol">SSH</span>
           <button id="openConnectionOptions" class="options-button" type="button" title="Connection options" aria-label="Connection options">⚙</button>
-          <button id="connect" class="connect-button" type="button">Connect</button>
         </div>
-        <button id="logging" class="logging-button" type="button" disabled>
-          <span class="record-dot"></span><span>Start logging</span>
+        <button id="logging" class="logging-button" type="button" title="Start logging" aria-label="Start logging" disabled>
+          <span class="record-dot" aria-hidden="true"></span>
         </button>
       </header>
 
       <div id="workspace" class="workspace panel-open">
         <nav class="side-rail" aria-label="Managers">
-          <button id="openSessions" class="rail-button active" type="button" aria-pressed="true" title="Session Manager">
-            <span class="rail-icon">▤</span><span>Sessions</span>
+          <button id="openSessions" class="rail-button active" type="button" aria-label="Session Manager" aria-pressed="true" title="Session Manager">
+            <span class="rail-icon" aria-hidden="true">▤</span>
           </button>
-          <button id="openCommands" class="rail-button" type="button" aria-pressed="false" title="Command Manager">
-            <span class="rail-icon">⌘</span><span>Commands</span>
+          <button id="openCommands" class="rail-button" type="button" aria-label="Command Manager" aria-pressed="false" title="Command Manager">
+            <span class="rail-icon" aria-hidden="true">⌘</span>
           </button>
         </nav>
 
