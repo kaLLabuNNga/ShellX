@@ -8,6 +8,7 @@ dist/
 release/
 release-portable/
 release-portable-update/
+release-portable-*/
 *.log
 .DS_Store
 Thumbs.db

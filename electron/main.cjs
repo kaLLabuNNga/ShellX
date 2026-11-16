@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, clipboard } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, clipboard, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -30,6 +30,22 @@ function saveKnownHosts() {
 
 function validSessionId(id) {
   return typeof id === 'string' && /^[a-f0-9-]{20,50}$/i.test(id);
+}
+
+function profileSecretsPath() {
+  return path.join(app.getPath('userData'), 'profile-secrets.json');
+}
+
+function readProfileSecrets() {
+  try {
+    const secrets = JSON.parse(fs.readFileSync(profileSecretsPath(), 'utf8'));
+    return secrets && typeof secrets === 'object' && !Array.isArray(secrets) ? secrets : {};
+  } catch { return {}; }
+}
+
+function writeProfileSecrets(secrets) {
+  fs.mkdirSync(path.dirname(profileSecretsPath()), { recursive: true });
+  fs.writeFileSync(profileSecretsPath(), JSON.stringify(secrets), { mode: 0o600 });
 }
 
 function createWindow() {
@@ -95,6 +111,37 @@ ipcMain.handle('ssh:select-private-key', async (event) => {
   const id = crypto.randomUUID();
   privateKeys.set(id, result.filePaths[0]);
   return { id, name: path.basename(result.filePaths[0]) };
+});
+
+ipcMain.handle('profiles:get-password', (event, profileId) => {
+  assertLocalSender(event);
+  if (!validSessionId(profileId) || !safeStorage.isEncryptionAvailable()) return null;
+  const encrypted = readProfileSecrets()[profileId];
+  if (typeof encrypted !== 'string') return null;
+  try { return safeStorage.decryptString(Buffer.from(encrypted, 'base64')); }
+  catch { return null; }
+});
+
+ipcMain.handle('profiles:save-password', (event, { profileId, password } = {}) => {
+  assertLocalSender(event);
+  if (!validSessionId(profileId)) throw new Error('Invalid profile identifier.');
+  if (typeof password !== 'string' || password.length > 4096) throw new Error('Password must be 4096 characters or fewer.');
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure password storage is not available on this device.');
+  const secrets = readProfileSecrets();
+  if (password) secrets[profileId] = safeStorage.encryptString(password).toString('base64');
+  else delete secrets[profileId];
+  writeProfileSecrets(secrets);
+  return Boolean(password);
+});
+
+ipcMain.handle('profiles:delete-password', (event, profileId) => {
+  assertLocalSender(event);
+  if (!validSessionId(profileId)) return false;
+  const secrets = readProfileSecrets();
+  if (!(profileId in secrets)) return false;
+  delete secrets[profileId];
+  writeProfileSecrets(secrets);
+  return true;
 });
 
 ipcMain.handle('ssh:connect', async (event, request) => {

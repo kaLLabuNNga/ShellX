@@ -2,6 +2,9 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('nodebox', {
   selectPrivateKey: () => ipcRenderer.invoke('ssh:select-private-key'),
+  getProfilePassword: (profileId) => ipcRenderer.invoke('profiles:get-password', profileId),
+  saveProfilePassword: (profileId, password) => ipcRenderer.invoke('profiles:save-password', { profileId, password }),
+  deleteProfilePassword: (profileId) => ipcRenderer.invoke('profiles:delete-password', profileId),
   connect: (request) => ipcRenderer.invoke('ssh:connect', request),
   write: (sessionId, data) => ipcRenderer.invoke('ssh:write', { sessionId, data }),
   readClipboardText: () => ipcRenderer.invoke('clipboard:read-text'),

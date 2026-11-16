@@ -5,6 +5,7 @@ import './styles.css';
 
 const $ = (id) => document.getElementById(id);
 const sessions = new Map();
+const profileAuthTypes = new Set(['interactive', 'agent', 'password', 'key']);
 let activeSessionId = null;
 let selectedKey = null;
 let toastTimer;
@@ -12,8 +13,19 @@ let managerOpen = true;
 let activeManager = 'sessions';
 let editingCommandId = null;
 let commands = loadCommands();
+let editingProfileId = null;
+let profiles = loadProfiles();
+let folders = loadFolders();
+let collapsedFolderIds = loadCollapsedFolders();
+let selectedFolderId = null;
+let pendingProfileConnection = false;
+let editingProfileHasPassword = false;
 let terminalFitFrame = null;
 let connectionInProgress = false;
+let splitSessionCount = 1;
+let sendToAll = false;
+let railLabelsVisible = false;
+let toolbarLabelsVisible = false;
 
 // Keep credentials from a previous renderer session out of the next launch.
 $('host').value = '';
@@ -36,16 +48,93 @@ function setStatus(text, state = 'idle') {
   $('connectionState').className = `state-dot ${state}`;
 }
 
+function saveRailOrder() {
+  const order = [...document.querySelectorAll('.side-rail .rail-button')].map((button) => button.id);
+  localStorage.setItem('nodebox.rail-order', JSON.stringify(order));
+}
+
+function restoreRailOrder() {
+  let savedOrder = [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem('nodebox.rail-order') || '[]');
+    if (Array.isArray(parsed)) savedOrder = parsed.filter((id) => typeof id === 'string');
+  } catch { /* Use the default order. */ }
+  const rail = document.querySelector('.side-rail');
+  const buttons = new Map([...rail.querySelectorAll('.rail-button')].map((button) => [button.id, button]));
+  const order = [...new Set([...savedOrder.filter((id) => buttons.has(id)), ...buttons.keys()])];
+  for (const id of order) {
+    const button = buttons.get(id);
+    if (button) rail.append(button);
+  }
+}
+
+function enableRailReorder() {
+  const rail = document.querySelector('.side-rail');
+  let draggedButton = null;
+  for (const button of rail.querySelectorAll('.rail-button')) {
+    button.draggable = true;
+    button.addEventListener('dragstart', (event) => {
+      draggedButton = button;
+      button.classList.add('dragging');
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', button.id);
+    });
+    button.addEventListener('dragend', () => {
+      button.classList.remove('dragging');
+      rail.querySelectorAll('.drag-over').forEach((item) => item.classList.remove('drag-over'));
+      if (draggedButton) saveRailOrder();
+      draggedButton = null;
+    });
+    button.addEventListener('dragover', (event) => {
+      if (!draggedButton || draggedButton === button) return;
+      event.preventDefault();
+      const bounds = button.getBoundingClientRect();
+      const placeBefore = event.clientY < bounds.top + bounds.height / 2;
+      rail.insertBefore(draggedButton, placeBefore ? button : button.nextSibling);
+      rail.querySelectorAll('.drag-over').forEach((item) => item.classList.remove('drag-over'));
+      button.classList.add('drag-over');
+    });
+    button.addEventListener('drop', (event) => event.preventDefault());
+  }
+}
+
+function updateRailLabels() {
+  $('workspace').classList.toggle('rail-labels', railLabelsVisible);
+  $('showRailLabels').checked = railLabelsVisible;
+}
+
+function restoreRailLabels() {
+  railLabelsVisible = localStorage.getItem('nodebox.rail-labels') === 'true';
+  updateRailLabels();
+}
+
+function updateToolbarLabels() {
+  $('app').classList.toggle('toolbar-labels', toolbarLabelsVisible);
+  $('showToolbarLabels').checked = toolbarLabelsVisible;
+}
+
+function restoreToolbarLabels() {
+  toolbarLabelsVisible = localStorage.getItem('nodebox.toolbar-labels') === 'true';
+  updateToolbarLabels();
+}
+
 function updateManagerPanel() {
   $('workspace').classList.toggle('panel-open', managerOpen);
-  $('managerTitle').textContent = activeManager === 'sessions' ? 'Session Manager' : 'Command Manager';
+  const titles = { sessions: 'Session Manager', commands: 'Command Manager', profiles: 'Saved Profiles', settings: 'Settings' };
+  $('managerTitle').textContent = titles[activeManager] || titles.sessions;
   $('managerPanel').setAttribute('aria-label', $('managerTitle').textContent);
   $('sessionManager').classList.toggle('hidden', activeManager !== 'sessions');
   $('commandManager').classList.toggle('hidden', activeManager !== 'commands');
+  $('profileManager').classList.toggle('hidden', activeManager !== 'profiles');
+  $('settingsManager').classList.toggle('hidden', activeManager !== 'settings');
   $('openSessions').classList.toggle('active', managerOpen && activeManager === 'sessions');
   $('openCommands').classList.toggle('active', managerOpen && activeManager === 'commands');
+  $('openProfiles').classList.toggle('active', managerOpen && activeManager === 'profiles');
+  $('openSettings').classList.toggle('active', managerOpen && activeManager === 'settings');
   $('openSessions').setAttribute('aria-pressed', String(managerOpen && activeManager === 'sessions'));
   $('openCommands').setAttribute('aria-pressed', String(managerOpen && activeManager === 'commands'));
+  $('openProfiles').setAttribute('aria-pressed', String(managerOpen && activeManager === 'profiles'));
+  $('openSettings').setAttribute('aria-pressed', String(managerOpen && activeManager === 'settings'));
   scheduleActiveTerminalFit();
 }
 
@@ -92,6 +181,266 @@ function loadCommands() {
 
 function saveCommands() {
   localStorage.setItem('nodebox.commands', JSON.stringify(commands));
+}
+
+function loadProfiles() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem('nodebox.profiles') || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((profile) => {
+      const port = Number(profile?.port);
+      if (!profile || typeof profile.id !== 'string' || typeof profile.name !== 'string' || typeof profile.host !== 'string' || !Number.isInteger(port) || port < 1 || port > 65535) return [];
+      return [{
+        id: profile.id,
+        name: profile.name,
+        host: profile.host,
+        port,
+        username: typeof profile.username === 'string' ? profile.username : '',
+        authType: profileAuthTypes.has(profile.authType) ? profile.authType : 'interactive',
+        folderId: typeof profile.folderId === 'string' ? profile.folderId : null
+      }];
+    });
+  } catch { return []; }
+}
+
+function saveProfiles() {
+  localStorage.setItem('nodebox.profiles', JSON.stringify(profiles));
+}
+
+function loadFolders() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem('nodebox.profile-folders') || '[]');
+    if (!Array.isArray(parsed)) return [];
+    const ids = new Set();
+    return parsed.flatMap((folder) => {
+      if (!folder || typeof folder.id !== 'string' || !folder.id || ids.has(folder.id) || typeof folder.name !== 'string' || !folder.name.trim()) return [];
+      ids.add(folder.id);
+      return [{ id: folder.id, name: folder.name.trim(), parentId: typeof folder.parentId === 'string' ? folder.parentId : null }];
+    });
+  } catch { return []; }
+}
+
+function saveFolders() {
+  localStorage.setItem('nodebox.profile-folders', JSON.stringify(folders));
+}
+
+function loadCollapsedFolders() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem('nodebox.collapsed-profile-folders') || '[]');
+    return new Set(Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : []);
+  } catch { return new Set(); }
+}
+
+function saveCollapsedFolders() {
+  localStorage.setItem('nodebox.collapsed-profile-folders', JSON.stringify([...collapsedFolderIds]));
+}
+
+function authTypeLabel(type) {
+  return { interactive: 'Prompt', agent: 'SSH agent', password: 'Password', key: 'SSH key' }[type] || 'Prompt';
+}
+
+function populateFolderSelect(select, selectedId = null) {
+  select.replaceChildren();
+  const root = document.createElement('option');
+  root.value = '';
+  root.textContent = 'No folder';
+  select.append(root);
+  const appendOptions = (parentId, depth = 0, path = new Set()) => {
+    for (const folder of folders.filter((item) => item.parentId === parentId)) {
+      if (path.has(folder.id)) continue;
+      const option = document.createElement('option');
+      option.value = folder.id;
+      option.textContent = `${'— '.repeat(depth)}${folder.name}`;
+      select.append(option);
+      appendOptions(folder.id, depth + 1, new Set([...path, folder.id]));
+    }
+  };
+  appendOptions(null);
+  select.value = folders.some((folder) => folder.id === selectedId) ? selectedId : '';
+}
+
+function createProfileItem(profile, depth = 0) {
+  const row = document.createElement('div');
+  row.className = 'profile-item';
+  row.style.marginLeft = `${depth * 14}px`;
+  const connect = document.createElement('button');
+  connect.className = 'profile-connect';
+  connect.type = 'button';
+  connect.title = `Connect to ${profile.name}`;
+  const label = document.createElement('span');
+  label.className = 'profile-line';
+  label.textContent = `${profile.name} – ${profile.host}`;
+  connect.append(label);
+  connect.addEventListener('click', () => { void connectProfile(profile); });
+  const actions = document.createElement('div');
+  actions.className = 'profile-actions';
+  const edit = document.createElement('button');
+  edit.className = 'profile-action';
+  edit.type = 'button';
+  edit.textContent = 'Edit';
+  edit.addEventListener('click', () => { void openProfileForm(profile); });
+  const remove = document.createElement('button');
+  remove.className = 'profile-action delete';
+  remove.type = 'button';
+  remove.textContent = '×';
+  remove.setAttribute('aria-label', `Delete ${profile.name}`);
+  remove.addEventListener('click', async () => {
+    profiles = profiles.filter((item) => item.id !== profile.id);
+    saveProfiles();
+    await window.nodebox.deleteProfilePassword(profile.id).catch(() => {});
+    renderProfiles();
+  });
+  actions.append(edit, remove);
+  row.append(connect, actions);
+  return row;
+}
+
+function renderProfiles() {
+  const list = $('profileList');
+  list.replaceChildren();
+  $('profileEmpty').classList.toggle('hidden', profiles.length + folders.length > 0);
+  for (const profile of profiles.filter((item) => !folders.some((folder) => folder.id === item.folderId))) list.append(createProfileItem(profile));
+  const appendFolder = (folder, depth = 0, path = new Set()) => {
+    if (path.has(folder.id)) return;
+    const nextPath = new Set([...path, folder.id]);
+    const row = document.createElement('div');
+    row.className = 'folder-item';
+    row.style.marginLeft = `${depth * 14}px`;
+    const label = document.createElement('button');
+    label.className = 'folder-label';
+    label.type = 'button';
+    label.textContent = folder.name;
+    const collapsed = collapsedFolderIds.has(folder.id);
+    label.title = collapsed ? `Expand ${folder.name}` : `Collapse ${folder.name}`;
+    label.setAttribute('aria-expanded', String(!collapsed));
+    label.addEventListener('click', () => {
+      if (collapsedFolderIds.has(folder.id)) collapsedFolderIds.delete(folder.id);
+      else collapsedFolderIds.add(folder.id);
+      saveCollapsedFolders();
+      renderProfiles();
+    });
+    const actions = document.createElement('div');
+    actions.className = 'folder-actions';
+    const add = document.createElement('button');
+    add.className = 'folder-action';
+    add.type = 'button';
+    add.textContent = '+';
+    add.title = 'New subfolder';
+    add.addEventListener('click', () => openFolderForm(folder.id));
+    const remove = document.createElement('button');
+    remove.className = 'folder-action delete';
+    remove.type = 'button';
+    remove.textContent = '×';
+    remove.title = 'Delete folder';
+    remove.addEventListener('click', () => deleteFolder(folder));
+    actions.append(add, remove);
+    row.append(label, actions);
+    list.append(row);
+    if (collapsed) return;
+    for (const profile of profiles.filter((item) => item.folderId === folder.id)) list.append(createProfileItem(profile, depth + 1));
+    for (const child of folders.filter((item) => item.parentId === folder.id)) appendFolder(child, depth + 1, nextPath);
+  };
+  for (const folder of folders.filter((item) => !folders.some((candidate) => candidate.id === item.parentId))) appendFolder(folder);
+}
+
+async function openProfileForm(profile = null) {
+  editingProfileId = profile?.id || null;
+  editingProfileHasPassword = profile?.authType === 'password'
+    ? Boolean(await window.nodebox.getProfilePassword(profile.id).catch(() => null))
+    : false;
+  $('profileName').value = profile?.name || '';
+  $('profileHost').value = profile?.host || $('host').value.trim();
+  $('profilePort').value = String(profile?.port || $('port').value || 22);
+  $('profileUsername').value = profile?.username || $('username').value.trim();
+  $('profileAuthType').value = profile?.authType || $('authType').value;
+  populateFolderSelect($('profileFolder'), profile?.folderId || selectedFolderId);
+  $('profilePassword').value = '';
+  $('saveProfilePassword').checked = editingProfileHasPassword;
+  updateProfilePasswordForm();
+  $('saveProfile').textContent = profile ? 'Save changes' : 'Save';
+  $('profileForm').classList.remove('hidden');
+  $('profileName').focus();
+}
+
+function closeProfileForm() {
+  editingProfileId = null;
+  $('profileForm').classList.add('hidden');
+  $('profileName').value = '';
+  $('profileHost').value = '';
+  $('profilePort').value = '22';
+  $('profileUsername').value = '';
+  populateFolderSelect($('profileFolder'));
+  $('profileAuthType').value = 'interactive';
+  $('profilePassword').value = '';
+  $('saveProfilePassword').checked = false;
+  editingProfileHasPassword = false;
+  updateProfilePasswordForm();
+  $('saveProfile').textContent = 'Save';
+}
+
+function openFolderForm(parentId = null) {
+  $('folderName').value = '';
+  populateFolderSelect($('folderParent'), parentId);
+  $('folderForm').classList.remove('hidden');
+  $('profileForm').classList.add('hidden');
+  $('folderName').focus();
+}
+
+function closeFolderForm() {
+  $('folderForm').classList.add('hidden');
+  $('folderName').value = '';
+  populateFolderSelect($('folderParent'));
+}
+
+function deleteFolder(folder) {
+  if (folders.some((item) => item.parentId === folder.id)) {
+    showToast('Move or delete the subfolders before deleting this folder.');
+    return;
+  }
+  if (profiles.some((item) => item.folderId === folder.id)) {
+    showToast('Move or delete the profiles before deleting this folder.');
+    return;
+  }
+  folders = folders.filter((item) => item.id !== folder.id);
+  collapsedFolderIds.delete(folder.id);
+  saveCollapsedFolders();
+  if (selectedFolderId === folder.id) selectedFolderId = null;
+  saveFolders();
+  renderProfiles();
+}
+
+async function connectProfile(profile) {
+  $('host').value = profile.host;
+  $('port').value = String(profile.port);
+  $('username').value = profile.username;
+  $('authType').value = profile.authType;
+  updateAuthForm();
+  if (profile.authType === 'password') {
+    const savedPassword = await window.nodebox.getProfilePassword(profile.id).catch(() => null);
+    if (savedPassword) {
+      $('password').value = savedPassword;
+      connect();
+      return;
+    }
+    pendingProfileConnection = true;
+    openConnectionOptions();
+    showToast('Enter the password and select Done to connect.');
+    return;
+  }
+  if (profile.authType === 'key') {
+    pendingProfileConnection = true;
+    openConnectionOptions();
+    showToast(`Enter the ${profile.authType === 'password' ? 'password' : 'private key'} and select Done to connect.`);
+    return;
+  }
+  connect();
+}
+
+function updateProfilePasswordForm() {
+  const isPassword = $('profileAuthType').value === 'password';
+  $('profilePasswordOption').classList.toggle('hidden', !isPassword);
+  $('saveProfilePasswordOption').classList.toggle('hidden', !isPassword);
+  if (!isPassword) $('saveProfilePassword').checked = false;
 }
 
 function renderCommandManager() {
@@ -159,20 +508,64 @@ function closeCommandForm() {
 
 function activeSession() { return sessions.get(activeSessionId); }
 
-function fitActiveTerminal() {
-  const session = activeSession();
-  if (!session) return;
-  session.fit.fit();
-  $('dimensions').textContent = `${session.terminal.cols} × ${session.terminal.rows}`;
-  if (session.status === 'connected') window.nodebox.resize(session.id, session.terminal.cols, session.terminal.rows);
+function visibleSessions() {
+  const active = activeSession();
+  if (!active) return [];
+  return [active, ...[...sessions.values()].filter((session) => session.id !== active.id)].slice(0, splitSessionCount);
+}
+
+function renderTerminalLayout() {
+  const visible = visibleSessions();
+  const terminalArea = $('terminals');
+  terminalArea.classList.toggle('split-view', visible.length > 1);
+  for (let count = 2; count <= 8; count += 1) terminalArea.classList.toggle(`split-count-${count}`, visible.length === count);
+  const visibleIds = new Set(visible.map((session) => session.id));
+  for (const [id, session] of sessions) session.pane.classList.toggle('active', visibleIds.has(id));
+}
+
+function fitVisibleTerminals() {
+  const visible = visibleSessions();
+  for (const session of visible) {
+    session.fit.fit();
+    if (session.status === 'connected') window.nodebox.resize(session.id, session.terminal.cols, session.terminal.rows);
+  }
+  const active = activeSession();
+  if (active) $('dimensions').textContent = `${active.terminal.cols} × ${active.terminal.rows}`;
 }
 
 function scheduleActiveTerminalFit() {
   if (terminalFitFrame !== null) return;
   terminalFitFrame = requestAnimationFrame(() => {
     terminalFitFrame = null;
-    fitActiveTerminal();
+    fitVisibleTerminals();
   });
+}
+
+function updateSplitViewButton() {
+  const button = $('splitView');
+  const label = `Split view: ${splitSessionCount === 1 ? '1 session' : `${splitSessionCount} sessions`}`;
+  button.classList.toggle('active', splitSessionCount > 1);
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  document.querySelectorAll('[data-split-count]').forEach((item) => item.classList.toggle('active', Number(item.dataset.splitCount) === splitSessionCount));
+}
+
+function setSplitSessionCount(count) {
+  splitSessionCount = Math.max(1, Math.min(8, Number(count) || 1));
+  $('splitMenu').classList.add('hidden');
+  $('splitView').setAttribute('aria-expanded', 'false');
+  updateSplitViewButton();
+  renderTerminalLayout();
+  scheduleActiveTerminalFit();
+}
+
+function updateSendToAllButton() {
+  const button = $('sendToAll');
+  const label = `Send to All: ${sendToAll ? 'On' : 'Off'}`;
+  button.classList.toggle('active', sendToAll);
+  button.setAttribute('aria-pressed', String(sendToAll));
+  button.setAttribute('aria-label', label);
+  button.title = label;
 }
 
 function updateLoggingButton(active) {
@@ -181,6 +574,10 @@ function updateLoggingButton(active) {
   logging.classList.toggle('recording', active);
   logging.setAttribute('aria-label', label);
   logging.title = label;
+}
+
+function updateCloseAllButton() {
+  $('closeAllSessions').disabled = sessions.size === 0;
 }
 
 function setLoggingState(session, active, filePath = null) {
@@ -198,8 +595,8 @@ function selectSession(sessionId) {
   activeSessionId = sessionId;
   for (const [id, item] of sessions) {
     item.tab.classList.toggle('active', id === sessionId);
-    item.pane.classList.toggle('active', id === sessionId);
   }
+  renderTerminalLayout();
   $('welcome').classList.add('hidden');
   $('logging').disabled = session.status !== 'connected';
   updateLoggingButton(session.logging);
@@ -222,6 +619,7 @@ function removeSession(sessionId, disconnect = true) {
   session.pane.remove();
   sessions.delete(sessionId);
   renderSessionManager();
+  updateCloseAllButton();
   if (activeSessionId === sessionId) {
     activeSessionId = null;
     const next = sessions.keys().next().value;
@@ -233,7 +631,7 @@ function removeSession(sessionId, disconnect = true) {
       setStatus('Ready');
       $('dimensions').textContent = '— × —';
     }
-  }
+  } else { renderTerminalLayout(); scheduleActiveTerminalFit(); }
 }
 
 function createSessionTab({ id, host, port, username }) {
@@ -246,7 +644,7 @@ function createSessionTab({ id, host, port, username }) {
     if (event.target.closest('.tab-close')) { removeSession(id); return; }
     selectSession(id);
   });
-  $('tabs').append(tab);
+  $('tabList').append(tab);
 
   const pane = document.createElement('div');
   pane.className = 'terminal-pane';
@@ -264,6 +662,9 @@ function createSessionTab({ id, host, port, username }) {
   const fit = new FitAddon();
   terminal.loadAddon(fit);
   terminal.open(pane);
+  pane.addEventListener('mousedown', () => {
+    if (activeSessionId !== id) selectSession(id);
+  });
   pane.addEventListener('mouseup', (event) => {
     if (event.button !== 0) return;
     queueMicrotask(() => {
@@ -288,12 +689,19 @@ function createSessionTab({ id, host, port, username }) {
   terminal.onData((data) => {
     const current = sessions.get(id);
     if (current?.authPrompt) handleAuthInput(current, data);
-    else if (current?.status === 'connected') window.nodebox.write(id, data);
+    else if (current?.status === 'connected') {
+      if (sendToAll) {
+        for (const target of sessions.values()) {
+          if (target.status === 'connected' && !target.authPrompt) window.nodebox.write(target.id, data);
+        }
+      } else window.nodebox.write(id, data);
+    }
   });
 
   const session = { id, host, port, username, tab, pane, terminal, fit, status: 'connecting', statusText: `Connecting to ${host}…`, logging: false, logPath: null };
   sessions.set(id, session);
   renderSessionManager();
+  updateCloseAllButton();
   selectSession(id);
   terminal.writeln(`\x1b[90mConnecting to ${host}:${port}…\x1b[0m`);
   return session;
@@ -400,28 +808,135 @@ function closeConnectionOptions() {
   $('openConnectionOptions').focus();
 }
 
+function cancelConnectionOptions() {
+  pendingProfileConnection = false;
+  closeConnectionOptions();
+}
+
+function saveConnectionOptions() {
+  const connectAfterOptions = pendingProfileConnection;
+  pendingProfileConnection = false;
+  closeConnectionOptions();
+  if (connectAfterOptions) connect();
+}
+
 $('authType').addEventListener('change', updateAuthForm);
-$('openConnectionOptions').addEventListener('click', openConnectionOptions);
-$('closeConnectionOptions').addEventListener('click', closeConnectionOptions);
-$('saveOptions').addEventListener('click', closeConnectionOptions);
-$('connectionOptions').addEventListener('click', (event) => { if (event.target === $('connectionOptions')) closeConnectionOptions(); });
+$('openConnectionOptions').addEventListener('click', () => { pendingProfileConnection = false; openConnectionOptions(); });
+$('closeConnectionOptions').addEventListener('click', cancelConnectionOptions);
+$('saveOptions').addEventListener('click', saveConnectionOptions);
+$('connectionOptions').addEventListener('click', (event) => { if (event.target === $('connectionOptions')) cancelConnectionOptions(); });
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !$('connectionOptions').classList.contains('hidden')) closeConnectionOptions();
+  if (event.key === 'Escape' && !$('connectionOptions').classList.contains('hidden')) cancelConnectionOptions();
 });
-$('authType').addEventListener('keydown', (event) => { if (event.key === 'Enter') closeConnectionOptions(); });
+$('authType').addEventListener('keydown', (event) => { if (event.key === 'Enter') saveConnectionOptions(); });
 updateAuthForm();
+
+$('sendToAll').addEventListener('click', () => {
+  sendToAll = !sendToAll;
+  updateSendToAllButton();
+  showToast(sendToAll ? 'Send to All is on. Input is sent to every connected session.' : 'Send to All is off.');
+});
+$('closeAllSessions').addEventListener('click', () => {
+  for (const sessionId of [...sessions.keys()]) removeSession(sessionId);
+  showToast('All sessions closed.');
+});
+$('splitView').addEventListener('click', () => {
+  const menu = $('splitMenu');
+  const open = menu.classList.contains('hidden');
+  menu.classList.toggle('hidden', !open);
+  $('splitView').setAttribute('aria-expanded', String(open));
+});
+document.querySelectorAll('[data-split-count]').forEach((button) => {
+  button.addEventListener('click', () => setSplitSessionCount(button.dataset.splitCount));
+});
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('.view-controls')) {
+    $('splitMenu').classList.add('hidden');
+    $('splitView').setAttribute('aria-expanded', 'false');
+  }
+});
 
 $('openSessions').addEventListener('click', () => {
   if (managerOpen && activeManager === 'sessions') managerOpen = false;
   else { managerOpen = true; activeManager = 'sessions'; }
   updateManagerPanel();
 });
+$('showRailLabels').addEventListener('change', () => {
+  railLabelsVisible = $('showRailLabels').checked;
+  localStorage.setItem('nodebox.rail-labels', String(railLabelsVisible));
+  updateRailLabels();
+  scheduleActiveTerminalFit();
+});
+$('showToolbarLabels').addEventListener('change', () => {
+  toolbarLabelsVisible = $('showToolbarLabels').checked;
+  localStorage.setItem('nodebox.toolbar-labels', String(toolbarLabelsVisible));
+  updateToolbarLabels();
+});
 $('openCommands').addEventListener('click', () => {
   if (managerOpen && activeManager === 'commands') managerOpen = false;
   else { managerOpen = true; activeManager = 'commands'; }
   updateManagerPanel();
 });
+$('openProfiles').addEventListener('click', () => {
+  if (managerOpen && activeManager === 'profiles') managerOpen = false;
+  else { managerOpen = true; activeManager = 'profiles'; }
+  updateManagerPanel();
+});
+$('openSettings').addEventListener('click', () => {
+  if (managerOpen && activeManager === 'settings') managerOpen = false;
+  else { managerOpen = true; activeManager = 'settings'; }
+  updateManagerPanel();
+});
 $('closeManager').addEventListener('click', () => { managerOpen = false; updateManagerPanel(); });
+$('addProfile').addEventListener('click', () => { selectedFolderId = null; void openProfileForm(); });
+$('cancelProfile').addEventListener('click', closeProfileForm);
+$('addFolder').addEventListener('click', () => openFolderForm());
+$('cancelFolder').addEventListener('click', closeFolderForm);
+$('saveFolder').addEventListener('click', () => {
+  const name = $('folderName').value.trim();
+  const parentId = $('folderParent').value || null;
+  if (!name) { $('folderName').focus(); showToast('Enter a folder name.'); return; }
+  if (parentId && !folders.some((folder) => folder.id === parentId)) { showToast('Choose a valid parent folder.'); return; }
+  folders.push({ id: crypto.randomUUID(), name, parentId });
+  saveFolders();
+  closeFolderForm();
+  renderProfiles();
+});
+$('profileAuthType').addEventListener('change', updateProfilePasswordForm);
+$('saveProfile').addEventListener('click', async () => {
+  const name = $('profileName').value.trim();
+  const host = $('profileHost').value.trim();
+  const port = Number($('profilePort').value || 22);
+  const username = $('profileUsername').value.trim();
+  const authType = $('profileAuthType').value;
+  if (!name || !host) { showToast('Enter a profile name and host.'); return; }
+  if (!Number.isInteger(port) || port < 1 || port > 65535) { $('profilePort').focus(); showToast('Enter a valid port from 1 to 65535.'); return; }
+  const profileId = editingProfileId || crypto.randomUUID();
+  const safeAuthType = profileAuthTypes.has(authType) ? authType : 'interactive';
+  const shouldStorePassword = safeAuthType === 'password' && $('saveProfilePassword').checked;
+  const enteredPassword = $('profilePassword').value;
+  try {
+    if (safeAuthType !== 'password' || !shouldStorePassword) {
+      await window.nodebox.deleteProfilePassword(profileId);
+    } else if (enteredPassword) {
+      await window.nodebox.saveProfilePassword(profileId, enteredPassword);
+    } else if (!editingProfileHasPassword) {
+      showToast('Enter a password to save it securely.');
+      $('profilePassword').focus();
+      return;
+    }
+  } catch (error) {
+    showToast(`Could not save the password: ${error.message}`);
+    return;
+  }
+  const folderId = $('profileFolder').value || null;
+  const profile = { id: profileId, name, host, port, username, authType: safeAuthType, folderId };
+  if (editingProfileId) profiles = profiles.map((item) => item.id === editingProfileId ? profile : item);
+  else profiles.push(profile);
+  saveProfiles();
+  renderProfiles();
+  closeProfileForm();
+});
 $('addCommand').addEventListener('click', () => openCommandForm());
 $('cancelCommand').addEventListener('click', closeCommandForm);
 $('saveCommand').addEventListener('click', () => {
@@ -437,7 +952,16 @@ $('saveCommand').addEventListener('click', () => {
   renderCommandManager();
   closeCommandForm();
 });
+restoreRailOrder();
+enableRailReorder();
+restoreRailLabels();
+restoreToolbarLabels();
+renderSessionManager();
 renderCommandManager();
+renderProfiles();
+updateSplitViewButton();
+updateSendToAllButton();
+updateCloseAllButton();
 updateManagerPanel();
 
 $('chooseKey').addEventListener('click', async () => {
