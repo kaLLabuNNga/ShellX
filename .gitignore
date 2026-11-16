@@ -3,7 +3,6 @@ node_modules/
 .nodebox-localappdata/
 .electron-cache/
 .builder-cache/
-.nodebox-demo/
 work/
 dist/
 release/

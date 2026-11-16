@@ -12,11 +12,7 @@
         <div class="brand"><span class="brand-mark">N</span><span>NODEBOX</span></div>
         <div class="quick-connect">
           <input id="host" class="host-input" placeholder="IP address or DNS name" aria-label="IP address or DNS name" />
-          <select id="protocol" class="protocol-select" aria-label="Connection protocol">
-            <option value="ssh">SSH</option>
-            <option value="telnet">Telnet</option>
-            <option value="serial">Serial</option>
-          </select>
+          <span class="protocol-badge" aria-label="Connection protocol">SSH</span>
           <button id="openConnectionOptions" class="options-button" type="button" title="Connection options" aria-label="Connection options">⚙</button>
           <button id="connect" class="connect-button" type="button">Connect</button>
         </div>
@@ -85,16 +81,15 @@
           <div class="dialog-heading"><h2 id="optionsTitle">Connection options</h2><button id="closeConnectionOptions" class="icon-button" type="button" aria-label="Close options">×</button></div>
           <div class="options-grid">
             <label id="portOption" class="option-wide">Port<input id="port" type="number" min="1" max="65535" value="22" /></label>
-            <label id="usernameOption" class="option-wide ssh-option">SSH user name <span class="optional-label">optional</span><input id="username" placeholder="Leave blank to enter it in the terminal" /></label>
-            <label class="option-wide ssh-option">Authentication<select id="authType"><option value="interactive">Prompt on connection</option><option value="agent">SSH agent</option><option value="password">Password</option><option value="key">SSH key</option></select></label>
-            <label id="passwordOption" class="option-wide ssh-option hidden">Password<input id="password" type="password" autocomplete="off" /></label>
-            <div id="keyOption" class="key-option ssh-option hidden">
+            <label class="option-wide">SSH user name <span class="optional-label">optional</span><input id="username" placeholder="Leave blank to enter it in the terminal" /></label>
+            <label class="option-wide">Authentication<select id="authType"><option value="interactive">Prompt on connection</option><option value="agent">SSH agent</option><option value="password">Password</option><option value="key">SSH key</option></select></label>
+            <label id="passwordOption" class="option-wide hidden">Password<input id="password" type="password" autocomplete="off" /></label>
+            <div id="keyOption" class="key-option hidden">
               <button id="chooseKey" class="secondary-button" type="button">Choose private key…</button>
               <span id="keyName" class="key-name hidden"></span>
             </div>
-            <label id="passphraseOption" class="option-wide ssh-option hidden">Key passphrase<input id="passphrase" type="password" autocomplete="off" /></label>
+            <label id="passphraseOption" class="option-wide hidden">Key passphrase<input id="passphrase" type="password" autocomplete="off" /></label>
           </div>
-          <p id="serialOptionsNote" class="manager-hint hidden">Serial connection settings will be available in a later milestone.</p>
           <p class="options-footnote">Credentials are used for this connection and are not saved in session profiles.</p>
           <div class="dialog-actions"><button id="saveOptions" class="small-primary-button" type="button">Done</button></div>
         </section>

@@ -20,12 +20,12 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .topbar { display: grid; grid-template-columns: auto minmax(300px, 1fr) auto; align-items: center; gap: 18px; padding: 0 18px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; flex: none; font-weight: 750; letter-spacing: .1em; font-size: 12px; }
 .brand-mark { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 8px; background: #2569b8; color: #fff; font-size: 17px; font-weight: 800; letter-spacing: 0; }
-.quick-connect { display: grid; grid-template-columns: minmax(170px, 1fr) 108px 38px 88px; align-items: center; gap: 8px; min-width: 0; }
-.quick-connect input, .quick-connect select, .dialog-card input, .dialog-card select, .dialog-card textarea { color: #e8edf5; background: #11151b; border: 1px solid #303844; border-radius: 6px; outline: none; }
-.quick-connect input, .quick-connect select { height: 38px; padding: 0 11px; }
-.quick-connect input:focus, .quick-connect select:focus, .dialog-card input:focus, .dialog-card select:focus, .dialog-card textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px #69a7ff22; }
+.quick-connect { display: grid; grid-template-columns: minmax(170px, 1fr) 58px 38px 88px; align-items: center; gap: 8px; min-width: 0; }
+.quick-connect input, .dialog-card input, .dialog-card select, .dialog-card textarea { color: #e8edf5; background: #11151b; border: 1px solid #303844; border-radius: 6px; outline: none; }
+.quick-connect input { height: 38px; padding: 0 11px; }
+.quick-connect input:focus, .dialog-card input:focus, .dialog-card select:focus, .dialog-card textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px #69a7ff22; }
 .host-input { width: 100%; min-width: 0; }
-.protocol-select { width: 100%; }
+.protocol-badge { height: 38px; display: flex; align-items: center; justify-content: center; border: 1px solid #303844; border-radius: 6px; color: #b9c4d2; background: #11151b; font-size: 12px; font-weight: 650; letter-spacing: .04em; }
 .options-button { height: 38px; border: 1px solid #394454; border-radius: 6px; color: #b9c4d2; background: var(--surface-raised); font-size: 18px; }
 .options-button:hover, .icon-button:hover { border-color: #6b7d91; color: #fff; }
 .connect-button { height: 38px; padding: 0 15px; border: 1px solid #397dcc; border-radius: 6px; background: #2264b4; color: #fff; font-weight: 650; }

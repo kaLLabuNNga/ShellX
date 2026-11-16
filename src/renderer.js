@@ -13,9 +13,8 @@ let activeManager = 'sessions';
 let editingCommandId = null;
 let commands = loadCommands();
 
-// Keep credentials and protocol choices from a previous renderer session out of the next launch.
+// Keep credentials from a previous renderer session out of the next launch.
 $('host').value = '';
-$('protocol').value = 'ssh';
 $('port').value = '22';
 $('username').value = '';
 $('authType').value = 'interactive';
@@ -314,11 +313,6 @@ function handleAuthInput(session, data) {
 }
 
 async function connect() {
-  const protocol = $('protocol').value;
-  if (protocol !== 'ssh') {
-    showToast(`${protocol === 'telnet' ? 'Telnet' : 'Serial'} support is planned for a later milestone.`);
-    return;
-  }
   const host = $('host').value.trim();
   const port = Number($('port').value || 22);
   const username = $('username').value.trim();
@@ -360,31 +354,17 @@ async function connect() {
 $('connect').addEventListener('click', connect);
 $('host').addEventListener('keydown', (event) => { if (event.key === 'Enter') connect(); });
 
-function updateConnectionOptions(resetPort = false) {
-  const protocol = $('protocol').value;
-  const isSsh = protocol === 'ssh';
-  const isSerial = protocol === 'serial';
-  $('host').placeholder = isSerial ? 'Serial device (e.g. COM3)' : 'IP address or DNS name';
-  $('host').setAttribute('aria-label', isSerial ? 'Serial device' : 'IP address or DNS name');
-  if (resetPort) $('port').value = isSerial ? '' : (protocol === 'telnet' ? '23' : '22');
-  $('portOption').classList.toggle('hidden', isSerial);
-  $('serialOptionsNote').classList.toggle('hidden', !isSerial);
-  document.querySelectorAll('.ssh-option').forEach((element) => element.classList.toggle('hidden', !isSsh));
-  updateAuthForm();
-}
-
 function updateAuthForm() {
-  const isSsh = $('protocol').value === 'ssh';
   const type = $('authType').value;
-  $('passwordOption').classList.toggle('hidden', !isSsh || type !== 'password');
-  $('keyOption').classList.toggle('hidden', !isSsh || type !== 'key');
-  $('passphraseOption').classList.toggle('hidden', !isSsh || type !== 'key' || !selectedKey);
+  $('passwordOption').classList.toggle('hidden', type !== 'password');
+  $('keyOption').classList.toggle('hidden', type !== 'key');
+  $('passphraseOption').classList.toggle('hidden', type !== 'key' || !selectedKey);
   $('keyName').classList.toggle('hidden', !selectedKey || type !== 'key');
 }
 
 function openConnectionOptions() {
   $('connectionOptions').classList.remove('hidden');
-  updateConnectionOptions();
+  updateAuthForm();
   $('closeConnectionOptions').focus();
 }
 
@@ -393,7 +373,6 @@ function closeConnectionOptions() {
   $('openConnectionOptions').focus();
 }
 
-$('protocol').addEventListener('change', () => updateConnectionOptions(true));
 $('authType').addEventListener('change', updateAuthForm);
 $('openConnectionOptions').addEventListener('click', openConnectionOptions);
 $('closeConnectionOptions').addEventListener('click', closeConnectionOptions);
@@ -403,7 +382,7 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !$('connectionOptions').classList.contains('hidden')) closeConnectionOptions();
 });
 $('authType').addEventListener('keydown', (event) => { if (event.key === 'Enter') closeConnectionOptions(); });
-updateConnectionOptions();
+updateAuthForm();
 
 $('openSessions').addEventListener('click', () => {
   if (managerOpen && activeManager === 'sessions') managerOpen = false;

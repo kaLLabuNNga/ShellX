@@ -10,7 +10,6 @@
     "dev": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on tcp:5173 && cross-env NODEBOX_DEV=1 electron .\"",
     "build": "vite build",
     "start": "electron .",
-    "demo:ssh": "node scripts/demo-ssh-server.cjs",
     "package:win": "npm run build && electron-builder --win --dir"
   },
   "dependencies": {
