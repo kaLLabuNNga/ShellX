@@ -1,0 +1,14 @@
+node_modules/
+.pnpm-store/
+.nodebox-localappdata/
+.electron-cache/
+.builder-cache/
+.nodebox-demo/
+work/
+dist/
+release/
+release-portable/
+release-portable-update/
+*.log
+.DS_Store
+Thumbs.db

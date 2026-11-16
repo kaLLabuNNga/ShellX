@@ -1,0 +1,20 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('nodebox', {
+  selectPrivateKey: () => ipcRenderer.invoke('ssh:select-private-key'),
+  connect: (request) => ipcRenderer.invoke('ssh:connect', request),
+  write: (sessionId, data) => ipcRenderer.invoke('ssh:write', { sessionId, data }),
+  readClipboardText: () => ipcRenderer.invoke('clipboard:read-text'),
+  writeClipboardText: (text) => ipcRenderer.invoke('clipboard:write-text', text),
+  respondAuth: (sessionId, challengeId, responses) => ipcRenderer.invoke('ssh:auth-response', { sessionId, challengeId, responses }),
+  resize: (sessionId, cols, rows) => ipcRenderer.invoke('ssh:resize', { sessionId, cols, rows }),
+  disconnect: (sessionId) => ipcRenderer.invoke('ssh:disconnect', { sessionId }),
+  startLogging: (sessionId) => ipcRenderer.invoke('logging:start', { sessionId }),
+  stopLogging: (sessionId) => ipcRenderer.invoke('logging:stop', { sessionId }),
+  openLogFolder: (filePath) => ipcRenderer.invoke('app:open-log-folder', filePath),
+  onSessionEvent: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('ssh:event', handler);
+    return () => ipcRenderer.removeListener('ssh:event', handler);
+  }
+});

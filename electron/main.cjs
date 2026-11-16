@@ -1,0 +1,376 @@
+const { app, BrowserWindow, dialog, ipcMain, clipboard } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const crypto = require('node:crypto');
+
+
+const sessions = new Map();
+const privateKeys = new Map();
+let mainWindow;
+let knownHosts = {};
+
+function sendSessionEvent(sessionId, type, details = {}) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send('ssh:event', { sessionId, type, ...details });
+}
+
+function knownHostsPath() {
+  return path.join(app.getPath('userData'), 'known-hosts.json');
+}
+
+function loadKnownHosts() {
+  try { knownHosts = JSON.parse(fs.readFileSync(knownHostsPath(), 'utf8')); }
+  catch { knownHosts = {}; }
+}
+
+function saveKnownHosts() {
+  fs.mkdirSync(path.dirname(knownHostsPath()), { recursive: true });
+  fs.writeFileSync(knownHostsPath(), JSON.stringify(knownHosts, null, 2), { mode: 0o600 });
+}
+
+function validSessionId(id) {
+  return typeof id === 'string' && /^[a-f0-9-]{20,50}$/i.test(id);
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1360,
+    height: 860,
+    minWidth: 900,
+    minHeight: 600,
+    title: 'Nodebox',
+    backgroundColor: '#101318',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+
+  if (process.env.NODEBOX_DEV === '1') {
+    mainWindow.loadURL('http://127.0.0.1:5173');
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  }
+}
+
+function assertLocalSender(event) {
+  const url = event.senderFrame?.url || '';
+  if (!url.startsWith('file://') && !url.startsWith('http://127.0.0.1:5173/')) {
+    throw new Error('Blocked request from an untrusted page.');
+  }
+}
+
+app.whenReady().then(() => {
+  loadKnownHosts();
+  createWindow();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  for (const session of sessions.values()) session.client.end();
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('before-quit', () => {
+  for (const session of sessions.values()) {
+    session.logStream?.end();
+    session.client.end();
+  }
+});
+
+ipcMain.handle('ssh:select-private-key', async (event) => {
+  assertLocalSender(event);
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Select an SSH private key',
+    properties: ['openFile']
+  });
+  if (result.canceled || !result.filePaths[0]) return null;
+  const id = crypto.randomUUID();
+  privateKeys.set(id, result.filePaths[0]);
+  return { id, name: path.basename(result.filePaths[0]) };
+});
+
+ipcMain.handle('ssh:connect', async (event, request) => {
+  assertLocalSender(event);
+  const { Client } = require('ssh2');
+  const { sessionId, host, port, username, authType, password, keyId, passphrase, cols, rows } = request || {};
+  if (!validSessionId(sessionId)) throw new Error('Invalid session identifier.');
+  if (typeof host !== 'string' || !host.trim() || host.length > 253) throw new Error('Enter a valid host name or IP address.');
+  const sshUsername = typeof username === 'string' ? username.trim() : '';
+  if (sshUsername.length > 128) throw new Error('User name must be 128 characters or fewer.');
+  const numericPort = Number(port);
+  if (!Number.isInteger(numericPort) || numericPort < 1 || numericPort > 65535) throw new Error('Port must be between 1 and 65535.');
+  if (!['interactive', 'agent', 'password', 'key'].includes(authType)) throw new Error('Choose a supported authentication method.');
+  if (authType === 'password' && (typeof password !== 'string' || password.length === 0)) throw new Error('Enter the SSH password.');
+  if (authType === 'key' && !privateKeys.has(keyId)) throw new Error('Select an SSH private key first.');
+
+  const cleanHost = host.trim();
+  const hostKeyId = `${cleanHost.toLowerCase()}:${numericPort}`;
+  const client = new Client();
+  const session = { client, stream: null, logStream: null, host: cleanHost, port: numericPort, username: sshUsername };
+  sessions.set(sessionId, session);
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (error) => {
+      const message = session.authFailureMessage || error.message || String(error);
+      sendSessionEvent(sessionId, 'error', { message });
+      session.logStream?.end();
+      session.authChallenge = null;
+      sessions.delete(sessionId);
+      if (!settled) { settled = true; reject(new Error(message)); }
+    };
+
+    client.on('error', fail);
+    const askForAuthInput = (name, instructions, prompts, respond) => {
+      const safePrompts = prompts.slice(0, 20).map((item) => ({
+        prompt: String(item.prompt || '').slice(0, 2048),
+        echo: Boolean(item.echo)
+      }));
+      if (!mainWindow || mainWindow.isDestroyed()) {
+        respond(safePrompts.map(() => ''));
+        return;
+      }
+      const challengeId = crypto.randomUUID();
+      session.authChallenge = {
+        id: challengeId,
+        respond,
+        promptCount: safePrompts.length
+      };
+      sendSessionEvent(sessionId, 'auth-prompt', {
+        challengeId,
+        name: String(name || '').slice(0, 256),
+        instructions: String(instructions || '').slice(0, 2048),
+        prompts: safePrompts
+      });
+    };
+
+    client.on('keyboard-interactive', (name, instructions, _language, prompts, finish) => {
+      askForAuthInput(name, instructions, prompts, finish);
+    });
+    client.on('ready', () => {
+      client.shell({ term: 'xterm-256color', cols: Number(cols) || 100, rows: Number(rows) || 30 }, (error, stream) => {
+        if (error) { fail(error); return; }
+        session.stream = stream;
+        stream.on('data', (chunk) => {
+          const data = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+          session.logStream?.write(data);
+          sendSessionEvent(sessionId, 'data', { data });
+        });
+        stream.stderr.on('data', (chunk) => {
+          const data = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+          session.logStream?.write(data);
+          sendSessionEvent(sessionId, 'data', { data });
+        });
+        stream.on('close', () => {
+          session.logStream?.end();
+          sessions.delete(sessionId);
+          sendSessionEvent(sessionId, 'closed');
+        });
+        sendSessionEvent(sessionId, 'connected', { host: cleanHost, port: numericPort, username: session.username || sshUsername });
+        if (!settled) { settled = true; resolve({ connected: true }); }
+      });
+    });
+
+    client.on('close', () => {
+      session.logStream?.end();
+      session.authChallenge = null;
+      sessions.delete(sessionId);
+      sendSessionEvent(sessionId, 'closed');
+    });
+
+    const config = {
+      host: cleanHost,
+      port: numericPort,
+      username: sshUsername,
+      readyTimeout: 20000,
+      keepaliveInterval: 15000,
+      keepaliveCountMax: 3,
+      hostHash: 'sha256',
+      tryKeyboard: true,
+      hostVerifier: (fingerprintHex, callback) => {
+        const fingerprint = `SHA256:${Buffer.from(fingerprintHex, 'hex').toString('base64').replace(/=+$/, '')}`;
+        const trusted = knownHosts[hostKeyId];
+        if (trusted === fingerprint) { callback(true); return; }
+
+        dialog.showMessageBox(mainWindow, {
+          type: 'warning',
+          title: trusted ? 'SSH host key changed' : 'Trust this SSH server?',
+          message: trusted
+            ? `The SSH host key for ${cleanHost}:${numericPort} has changed.`
+            : `This is the first connection to ${cleanHost}:${numericPort}. Verify its fingerprint with the server administrator before trusting it.`,
+          detail: `${trusted ? `Previously trusted: ${trusted}\n\n` : ''}Presented fingerprint: ${fingerprint}`,
+          buttons: ['Trust and remember', 'Trust once', 'Cancel'],
+          defaultId: 2,
+          cancelId: 2,
+          noLink: true
+        }).then(({ response }) => {
+          if (response === 0) {
+            knownHosts[hostKeyId] = fingerprint;
+            saveKnownHosts();
+          }
+          callback(response === 0 || response === 1);
+        }).catch(() => callback(false));
+      }
+    };
+
+    if (authType === 'password') config.password = password;
+    else if (authType === 'key') {
+      try {
+        config.privateKey = fs.readFileSync(privateKeys.get(keyId));
+        if (passphrase) config.passphrase = passphrase;
+      } catch (error) { fail(new Error(`Could not read the selected private key: ${error.message}`)); return; }
+    } else if (authType === 'agent') {
+      config.agent = process.env.SSH_AUTH_SOCK || (process.platform === 'win32' ? '\\\\.\\pipe\\openssh-ssh-agent' : undefined);
+      if (!config.agent) {
+        fail(new Error('No SSH agent is available. Start an SSH agent or choose a private key/password.'));
+        return;
+      }
+    }
+    if (authType === 'interactive') {
+      let username = sshUsername;
+      let startedAuth = false;
+      config.authHandler = (methodsLeft, _partialSuccess, nextAuth) => {
+        if (!startedAuth) {
+          startedAuth = true;
+          if (username) return { type: 'none', username };
+          askForAuthInput('SSH login', 'Enter the account for this device.', [
+            { prompt: 'Username: ', echo: true }
+          ], (responses) => {
+            username = responses[0];
+            session.username = username;
+            nextAuth({ type: 'none', username });
+          });
+          return;
+        }
+        const methods = Array.isArray(methodsLeft) ? methodsLeft : [];
+        if (methods.includes('keyboard-interactive')) {
+          return {
+            type: 'keyboard-interactive',
+            username,
+            prompt: (name, instructions, _language, prompts, finish) => {
+              askForAuthInput(name, instructions, prompts, finish);
+            }
+          };
+        }
+        if (methods.includes('password')) {
+          if (!username) {
+            session.authFailureMessage = 'This SSH server requires a user name for password authentication. Enter it in the optional Username field and connect again.';
+            return false;
+          }
+          askForAuthInput('SSH login', '', [
+            { prompt: 'Password: ', echo: false }
+          ], (responses) => nextAuth({ type: 'password', username, password: responses[0] }));
+          return;
+        }
+        return false;
+      };
+    }
+    client.connect(config);
+  });
+});
+
+ipcMain.handle('ssh:write', (event, { sessionId, data }) => {
+  assertLocalSender(event);
+  if (!validSessionId(sessionId) || typeof data !== 'string' || data.length > 100000) return false;
+  const stream = sessions.get(sessionId)?.stream;
+  if (!stream || stream.destroyed) return false;
+  return stream.write(data);
+});
+
+ipcMain.handle('clipboard:read-text', (event) => {
+  assertLocalSender(event);
+  return clipboard.readText('clipboard');
+});
+
+ipcMain.handle('clipboard:write-text', (event, text) => {
+  assertLocalSender(event);
+  if (typeof text !== 'string' || text.length > 10_000_000) {
+    throw new Error('Clipboard text must be a string up to 10 MB.');
+  }
+  clipboard.writeText(text, 'clipboard');
+  return true;
+});
+
+ipcMain.handle('ssh:auth-response', (event, { sessionId, challengeId, responses }) => {
+  assertLocalSender(event);
+  if (!validSessionId(sessionId) || typeof challengeId !== 'string' || !Array.isArray(responses)) return false;
+  const challenge = sessions.get(sessionId)?.authChallenge;
+  if (!challenge || challenge.id !== challengeId || responses.length !== challenge.promptCount || responses.length > 20) return false;
+  if (responses.some((value) => typeof value !== 'string' || value.length > 4096)) return false;
+  sessions.get(sessionId).authChallenge = null;
+  challenge.respond(responses);
+  return true;
+});
+
+ipcMain.handle('ssh:resize', (event, { sessionId, cols, rows }) => {
+  assertLocalSender(event);
+  if (!validSessionId(sessionId)) return false;
+  const stream = sessions.get(sessionId)?.stream;
+  if (!stream || stream.destroyed) return false;
+  const safeCols = Math.min(500, Math.max(20, Number(cols) || 80));
+  const safeRows = Math.min(300, Math.max(5, Number(rows) || 24));
+  stream.setWindow(safeRows, safeCols, safeRows * 20, safeCols * 9);
+  return true;
+});
+
+ipcMain.handle('ssh:disconnect', (event, { sessionId }) => {
+  assertLocalSender(event);
+  if (!validSessionId(sessionId)) return false;
+  const session = sessions.get(sessionId);
+  if (!session) return false;
+  session.logStream?.end();
+  session.client.end();
+  sessions.delete(sessionId);
+  return true;
+});
+
+ipcMain.handle('logging:start', async (event, { sessionId }) => {
+  assertLocalSender(event);
+  if (!validSessionId(sessionId)) throw new Error('Invalid session identifier.');
+  const session = sessions.get(sessionId);
+  if (!session?.stream) throw new Error('Connect to a server before starting a log.');
+  if (session.logStream) return { started: true, path: session.logPath };
+
+  const safeHost = session.host.replace(/[^a-z0-9.-]/gi, '_');
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: 'Save session log',
+    defaultPath: path.join(app.getPath('documents'), `nodebox-${safeHost}-${stamp}.log`),
+    filters: [{ name: 'Log files', extensions: ['log', 'txt'] }]
+  });
+  if (result.canceled || !result.filePath) return { started: false };
+
+  const logStream = fs.createWriteStream(result.filePath, { flags: 'w' });
+  session.logStream = logStream;
+  session.logPath = result.filePath;
+  logStream.write(`# Nodebox session log\n# Host: ${session.host}:${session.port}\n# Started: ${new Date().toISOString()}\n# Raw terminal output; ANSI escape sequences may be present.\n\n`);
+  return { started: true, path: result.filePath };
+});
+
+ipcMain.handle('logging:stop', (event, { sessionId }) => {
+  assertLocalSender(event);
+  if (!validSessionId(sessionId)) return false;
+  const session = sessions.get(sessionId);
+  if (!session?.logStream) return false;
+  session.logStream.end();
+  session.logStream = null;
+  const logPath = session.logPath;
+  session.logPath = null;
+  return { stopped: true, path: logPath };
+});
+
+ipcMain.handle('app:open-log-folder', async (event, filePath) => {
+  assertLocalSender(event);
+  if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) return false;
+  const { shell } = require('electron');
+  await shell.showItemInFolder(filePath);
+  return true;
+});
