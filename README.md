@@ -1,0 +1,2 @@
+# nodebox
+ssh telnet serial
