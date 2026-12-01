@@ -1029,6 +1029,18 @@ $('openSettings').addEventListener('click', () => {
   updateManagerPanel();
 });
 $('closeManager').addEventListener('click', () => { managerOpen = false; updateManagerPanel(); });
+$('openSavedLogins').addEventListener('click', () => {
+  $('savedLoginsDialog').classList.remove('hidden');
+  $('closeSavedLogins').focus();
+});
+function closeSavedLoginsDialog() {
+  closeSavedLoginForm();
+  $('savedLoginsDialog').classList.add('hidden');
+  $('openSavedLogins').focus();
+}
+$('closeSavedLogins').addEventListener('click', closeSavedLoginsDialog);
+$('savedLoginsDialog').addEventListener('click', (event) => { if (event.target === $('savedLoginsDialog')) closeSavedLoginsDialog(); });
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !$('savedLoginsDialog').classList.contains('hidden')) closeSavedLoginsDialog(); });
 $('savedLoginSelect').addEventListener('change', () => {
   selectedSavedLoginId = $('savedLoginSelect').value;
   localStorage.setItem('nodebox.selected-saved-login', selectedSavedLoginId);

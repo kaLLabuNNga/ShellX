@@ -21,7 +21,11 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 #app { height: 100vh; display: grid; grid-template-rows: 32px minmax(0, 1fr) 28px; background: #101318; }
 .brand { display: flex; align-items: center; flex: none; }
 .brand-mark { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: #2569b8; color: #fff; font-size: 14px; font-weight: 800; }
-.quick-connect { display: grid; grid-template-columns: 170px 50px 138px 30px; align-items: center; justify-self: start; gap: 6px; min-width: 0; }
+.quick-connect { display: grid; grid-template-columns: 170px 50px 138px auto 30px; align-items: center; justify-self: start; gap: 6px; min-width: 0; }
+.manage-logins-button { height: 30px; min-width: 30px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 7px; border: 1px solid #394454; border-radius: 6px; color: #b9c4d2; background: var(--surface-raised); }
+.manage-logins-button:hover { border-color: #6b7d91; color: #fff; }
+#app.toolbar-labels .manage-logins-button { font-size: 11px; }
+.saved-logins-dialog { max-height: 85vh; overflow-y: auto; }
 .quick-connect input, .quick-connect select, .dialog-card input, .dialog-card select, .dialog-card textarea { color: #e8edf5; background: #11151b; border: 1px solid #303844; border-radius: 6px; outline: none; }
 .quick-connect input { height: 30px; padding: 0 9px; font-size: 12px; }
 .quick-connect input:focus, .quick-connect select:focus, .dialog-card input:focus, .dialog-card select:focus, .dialog-card textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px #69a7ff22; }
@@ -104,6 +108,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .profile-form input:focus, .profile-form select:focus { border-color: var(--accent); }
 .profile-form .save-profile-password { display: flex; flex-direction: row; align-items: center; gap: 7px; color: #aeb9c7; font-size: 11px; }
 .save-profile-password input { width: auto; height: auto; accent-color: var(--accent); }
+.dialog-card .profile-form .save-profile-password input[type="checkbox"] { width: 15px; height: 15px; flex: none; margin: 0; padding: 0; }
 .profile-options-grid { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px; }
 .profile-note { margin: 0; color: #748194; font-size: 10px; line-height: 1.4; }
 .profile-form-actions { display: flex; justify-content: flex-end; gap: 7px; }
@@ -212,7 +217,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 @keyframes pulse { to { opacity: .45; } }
 @media (max-width: 1050px) {
   .topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 0 10px; }
-  .quick-connect { grid-template-columns: 150px 50px 118px 30px; gap: 6px; }
+  .quick-connect { grid-template-columns: 150px 50px 118px auto 30px; gap: 6px; }
   .protocol-badge, .options-button { height: 30px; }
   .logging-button { width: 30px; height: 30px; }
   .workspace.panel-open { grid-template-columns: 44px 235px minmax(0, 1fr); }
