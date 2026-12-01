@@ -13,6 +13,7 @@
         <div class="quick-connect">
           <input id="host" class="host-input" placeholder="IP address or DNS name" title="Press Enter to connect" aria-label="IP address or DNS name. Press Enter to connect." />
           <span class="protocol-badge" aria-label="Connection protocol">SSH</span>
+          <select id="savedLoginSelect" class="saved-login-select" aria-label="Saved login"><option value="">No saved login</option></select>
           <button id="openConnectionOptions" class="options-button" type="button" title="Connection options" aria-label="Connection options">⚙</button>
         </div>
         <div class="top-actions">
@@ -35,6 +36,11 @@
             <span class="record-dot" aria-hidden="true"></span>
             <span class="toolbar-label">Logging</span>
           </button>
+          <div class="window-controls" aria-label="Window controls">
+            <button id="minimizeWindow" class="window-control" type="button" title="Minimize" aria-label="Minimize">—</button>
+            <button id="maximizeWindow" class="window-control" type="button" title="Maximize" aria-label="Maximize">□</button>
+            <button id="closeWindow" class="window-control close-window" type="button" title="Close" aria-label="Close">×</button>
+          </div>
         </div>
       </header>
 
@@ -47,10 +53,6 @@
           <button id="openCommands" class="rail-button" type="button" aria-label="Command Manager" aria-pressed="false" title="Command Manager">
             <span class="rail-icon" aria-hidden="true">⌘</span>
             <span class="rail-label">Commands</span>
-          </button>
-          <button id="openProfiles" class="rail-button" type="button" aria-label="Saved Profiles" aria-pressed="false" title="Saved Profiles">
-            <span class="rail-icon" aria-hidden="true">▰</span>
-            <span class="rail-label">Profiles</span>
           </button>
           <button id="openSettings" class="rail-button" type="button" aria-label="Settings" aria-pressed="false" title="Settings">
             <span class="rail-icon" aria-hidden="true">⚙</span>
@@ -68,44 +70,42 @@
             <div class="panel-caption">ACTIVE SESSIONS</div>
             <div id="sessionList" class="session-list"></div>
             <div id="sessionEmpty" class="manager-empty">Connected sessions will appear here.</div>
-
-          </section>
-
-          <section id="profileManager" class="manager-content hidden">
-            <div class="profiles-heading">
-              <div class="panel-caption">SAVED PROFILES</div>
-              <div class="profile-add-actions">
-                <button id="addFolder" class="add-profile-button" type="button"><span>＋</span> Folder</button>
-                <button id="addProfile" class="add-profile-button" type="button"><span>＋</span> Profile</button>
+            <div class="profiles-section">
+              <div class="profiles-heading">
+                <div class="panel-caption">SAVED PROFILES</div>
+                <div class="profile-add-actions">
+                  <button id="addFolder" class="add-profile-button" type="button"><span>＋</span> Folder</button>
+                  <button id="addProfile" class="add-profile-button" type="button"><span>＋</span> Profile</button>
+                </div>
               </div>
+              <div id="folderForm" class="profile-form hidden">
+                <label>Folder name<input id="folderName" maxlength="64" placeholder="e.g. Data center" /></label>
+                <label>Parent folder<select id="folderParent"></select></label>
+                <div class="profile-form-actions">
+                  <button id="cancelFolder" class="secondary-button" type="button">Cancel</button>
+                  <button id="saveFolder" class="small-primary-button" type="button">Create folder</button>
+                </div>
+              </div>
+              <div id="profileForm" class="profile-form hidden">
+                <label>Profile name<input id="profileName" maxlength="64" placeholder="e.g. Core switch" /></label>
+                <label>Folder<select id="profileFolder"></select></label>
+                <label>Host<input id="profileHost" maxlength="253" placeholder="IP address or DNS name" /></label>
+                <div class="profile-options-grid">
+                  <label>Port<input id="profilePort" type="number" min="1" max="65535" value="22" /></label>
+                  <label>Authentication<select id="profileAuthType"><option value="interactive">Prompt</option><option value="agent">SSH agent</option><option value="password">Password</option><option value="key">SSH key</option></select></label>
+                </div>
+                <label>SSH user name <span class="optional-label">optional</span><input id="profileUsername" maxlength="128" placeholder="Leave blank to enter it in the terminal" /></label>
+                <label id="profilePasswordOption" class="profile-password-option hidden">SSH password<input id="profilePassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved password" /></label>
+                <label id="saveProfilePasswordOption" class="save-profile-password hidden"><input id="saveProfilePassword" type="checkbox" /> Save password securely on this device</label>
+                <p class="profile-note">Saved passwords are encrypted by Windows and are only used for this profile. SSH keys are selected for each connection.</p>
+                <div class="profile-form-actions">
+                  <button id="cancelProfile" class="secondary-button" type="button">Cancel</button>
+                  <button id="saveProfile" class="small-primary-button" type="button">Save</button>
+                </div>
+              </div>
+              <div id="profileList" class="profile-list"></div>
+              <div id="profileEmpty" class="manager-empty">No saved profiles or folders yet.</div>
             </div>
-            <div id="folderForm" class="profile-form hidden">
-              <label>Folder name<input id="folderName" maxlength="64" placeholder="e.g. Data center" /></label>
-              <label>Parent folder<select id="folderParent"></select></label>
-              <div class="profile-form-actions">
-                <button id="cancelFolder" class="secondary-button" type="button">Cancel</button>
-                <button id="saveFolder" class="small-primary-button" type="button">Create folder</button>
-              </div>
-            </div>
-            <div id="profileForm" class="profile-form hidden">
-              <label>Profile name<input id="profileName" maxlength="64" placeholder="e.g. Core switch" /></label>
-              <label>Folder<select id="profileFolder"></select></label>
-              <label>Host<input id="profileHost" maxlength="253" placeholder="IP address or DNS name" /></label>
-              <div class="profile-options-grid">
-                <label>Port<input id="profilePort" type="number" min="1" max="65535" value="22" /></label>
-                <label>Authentication<select id="profileAuthType"><option value="interactive">Prompt</option><option value="agent">SSH agent</option><option value="password">Password</option><option value="key">SSH key</option></select></label>
-              </div>
-              <label>SSH user name <span class="optional-label">optional</span><input id="profileUsername" maxlength="128" placeholder="Leave blank to enter it in the terminal" /></label>
-              <label id="profilePasswordOption" class="profile-password-option hidden">SSH password<input id="profilePassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved password" /></label>
-              <label id="saveProfilePasswordOption" class="save-profile-password hidden"><input id="saveProfilePassword" type="checkbox" /> Save password securely on this device</label>
-              <p class="profile-note">Saved passwords are encrypted by Windows and are only used for this profile. SSH keys are selected for each connection.</p>
-              <div class="profile-form-actions">
-                <button id="cancelProfile" class="secondary-button" type="button">Cancel</button>
-                <button id="saveProfile" class="small-primary-button" type="button">Save</button>
-              </div>
-            </div>
-            <div id="profileList" class="profile-list"></div>
-            <div id="profileEmpty" class="manager-empty">No saved profiles or folders yet.</div>
           </section>
 
           <section id="commandManager" class="manager-content hidden">
@@ -129,6 +129,22 @@
               <div class="panel-caption">APPEARANCE</div>
               <label class="settings-toggle"><input id="showRailLabels" type="checkbox" /><span><strong>Show labels in left navigation</strong><small>Display menu names next to the symbols.</small></span></label>
               <label class="settings-toggle"><input id="showToolbarLabels" type="checkbox" /><span><strong>Show labels in top toolbar</strong><small>Display text for Split View, Send to All, Close All and Logging.</small></span></label>
+            </div>
+            <div class="settings-group saved-logins-settings">
+              <div class="profiles-heading"><div class="panel-caption">SAVED LOGINS</div><button id="addSavedLogin" class="add-profile-button" type="button"><span>＋</span> Login</button></div>
+              <div id="savedLoginForm" class="profile-form hidden">
+                <label>Login name<input id="savedLoginName" maxlength="64" placeholder="e.g. Network admin" /></label>
+                <label>SSH user name<input id="savedLoginUsername" maxlength="128" placeholder="e.g. admin" /></label>
+                <label>SSH password<input id="savedLoginPassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved password" /></label>
+                <label class="save-profile-password"><input id="savedLoginDefault" type="checkbox" /> Use as default login</label>
+                <p class="profile-note">Passwords are encrypted by Windows and are never stored in normal settings.</p>
+                <div class="profile-form-actions">
+                  <button id="cancelSavedLogin" class="secondary-button" type="button">Cancel</button>
+                  <button id="saveSavedLogin" class="small-primary-button" type="button">Save</button>
+                </div>
+              </div>
+              <div id="savedLoginList" class="profile-list"></div>
+              <div id="savedLoginEmpty" class="manager-empty">No saved logins yet.</div>
             </div>
           </section>
         </aside>

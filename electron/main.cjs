@@ -55,6 +55,8 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     title: 'Nodebox',
+    frame: false,
+    autoHideMenuBar: true,
     backgroundColor: '#101318',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -64,6 +66,7 @@ function createWindow() {
     }
   });
 
+  mainWindow.removeMenu();
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
 
@@ -113,6 +116,24 @@ ipcMain.handle('ssh:select-private-key', async (event) => {
   return { id, name: path.basename(result.filePaths[0]) };
 });
 
+ipcMain.handle('window:minimize', (event) => {
+  assertLocalSender(event);
+  mainWindow?.minimize();
+});
+
+ipcMain.handle('window:toggle-maximize', (event) => {
+  assertLocalSender(event);
+  if (!mainWindow) return false;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  else mainWindow.maximize();
+  return mainWindow.isMaximized();
+});
+
+ipcMain.handle('window:close', (event) => {
+  assertLocalSender(event);
+  mainWindow?.close();
+});
+
 ipcMain.handle('profiles:get-password', (event, profileId) => {
   assertLocalSender(event);
   if (!validSessionId(profileId) || !safeStorage.isEncryptionAvailable()) return null;
@@ -140,6 +161,42 @@ ipcMain.handle('profiles:delete-password', (event, profileId) => {
   const secrets = readProfileSecrets();
   if (!(profileId in secrets)) return false;
   delete secrets[profileId];
+  writeProfileSecrets(secrets);
+  return true;
+});
+
+function savedLoginSecretKey(loginId) {
+  return `saved-login:${loginId}`;
+}
+
+ipcMain.handle('saved-logins:get-password', (event, loginId) => {
+  assertLocalSender(event);
+  if (!validSessionId(loginId) || !safeStorage.isEncryptionAvailable()) return null;
+  const encrypted = readProfileSecrets()[savedLoginSecretKey(loginId)];
+  if (typeof encrypted !== 'string') return null;
+  try { return safeStorage.decryptString(Buffer.from(encrypted, 'base64')); }
+  catch { return null; }
+});
+
+ipcMain.handle('saved-logins:save-password', (event, { loginId, password } = {}) => {
+  assertLocalSender(event);
+  if (!validSessionId(loginId)) throw new Error('Invalid saved login identifier.');
+  if (typeof password !== 'string' || password.length > 4096) throw new Error('Password must be 4096 characters or fewer.');
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure password storage is not available on this device.');
+  const secrets = readProfileSecrets();
+  if (password) secrets[savedLoginSecretKey(loginId)] = safeStorage.encryptString(password).toString('base64');
+  else delete secrets[savedLoginSecretKey(loginId)];
+  writeProfileSecrets(secrets);
+  return Boolean(password);
+});
+
+ipcMain.handle('saved-logins:delete-password', (event, loginId) => {
+  assertLocalSender(event);
+  if (!validSessionId(loginId)) return false;
+  const secrets = readProfileSecrets();
+  const key = savedLoginSecretKey(loginId);
+  if (!(key in secrets)) return false;
+  delete secrets[key];
   writeProfileSecrets(secrets);
   return true;
 });

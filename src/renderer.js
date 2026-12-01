@@ -17,6 +17,10 @@ let editingProfileId = null;
 let profiles = loadProfiles();
 let folders = loadFolders();
 let collapsedFolderIds = loadCollapsedFolders();
+let savedLogins = loadSavedLogins();
+let editingSavedLoginId = null;
+let editingSavedLoginHasPassword = false;
+let selectedSavedLoginId = loadSavedLoginSelection();
 let selectedFolderId = null;
 let pendingProfileConnection = false;
 let editingProfileHasPassword = false;
@@ -41,6 +45,14 @@ function showToast(message) {
   toast.classList.add('visible');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('visible'), 3600);
+}
+
+function updateMaximizeButton(isMaximized) {
+  const button = $('maximizeWindow');
+  const label = isMaximized ? 'Restore down' : 'Maximize';
+  button.textContent = isMaximized ? '❐' : '□';
+  button.title = label;
+  button.setAttribute('aria-label', label);
 }
 
 function setStatus(text, state = 'idle') {
@@ -120,20 +132,17 @@ function restoreToolbarLabels() {
 
 function updateManagerPanel() {
   $('workspace').classList.toggle('panel-open', managerOpen);
-  const titles = { sessions: 'Session Manager', commands: 'Command Manager', profiles: 'Saved Profiles', settings: 'Settings' };
+  const titles = { sessions: 'Session Manager', commands: 'Command Manager', settings: 'Settings' };
   $('managerTitle').textContent = titles[activeManager] || titles.sessions;
   $('managerPanel').setAttribute('aria-label', $('managerTitle').textContent);
   $('sessionManager').classList.toggle('hidden', activeManager !== 'sessions');
   $('commandManager').classList.toggle('hidden', activeManager !== 'commands');
-  $('profileManager').classList.toggle('hidden', activeManager !== 'profiles');
   $('settingsManager').classList.toggle('hidden', activeManager !== 'settings');
   $('openSessions').classList.toggle('active', managerOpen && activeManager === 'sessions');
   $('openCommands').classList.toggle('active', managerOpen && activeManager === 'commands');
-  $('openProfiles').classList.toggle('active', managerOpen && activeManager === 'profiles');
   $('openSettings').classList.toggle('active', managerOpen && activeManager === 'settings');
   $('openSessions').setAttribute('aria-pressed', String(managerOpen && activeManager === 'sessions'));
   $('openCommands').setAttribute('aria-pressed', String(managerOpen && activeManager === 'commands'));
-  $('openProfiles').setAttribute('aria-pressed', String(managerOpen && activeManager === 'profiles'));
   $('openSettings').setAttribute('aria-pressed', String(managerOpen && activeManager === 'settings'));
   scheduleActiveTerminalFit();
 }
@@ -170,6 +179,7 @@ function renderSessionManager() {
     row.append(select, close);
     list.append(row);
   }
+  renderProfiles();
 }
 
 function loadCommands() {
@@ -205,6 +215,119 @@ function loadProfiles() {
 
 function saveProfiles() {
   localStorage.setItem('nodebox.profiles', JSON.stringify(profiles));
+}
+
+function loadSavedLogins() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem('nodebox.saved-logins') || '[]');
+    if (!Array.isArray(parsed)) return [];
+    const ids = new Set();
+    return parsed.flatMap((login) => {
+      if (!login || typeof login.id !== 'string' || !login.id || ids.has(login.id) || typeof login.name !== 'string' || !login.name.trim() || typeof login.username !== 'string' || !login.username.trim()) return [];
+      ids.add(login.id);
+      return [{ id: login.id, name: login.name.trim(), username: login.username.trim() }];
+    });
+  } catch { return []; }
+}
+
+function saveSavedLogins() {
+  localStorage.setItem('nodebox.saved-logins', JSON.stringify(savedLogins));
+}
+
+function defaultSavedLoginId() {
+  const id = localStorage.getItem('nodebox.default-saved-login');
+  return savedLogins.some((login) => login.id === id) ? id : '';
+}
+
+function loadSavedLoginSelection() {
+  const stored = localStorage.getItem('nodebox.selected-saved-login');
+  if (stored === null) return defaultSavedLoginId();
+  return savedLogins.some((login) => login.id === stored) ? stored : '';
+}
+
+function renderSavedLogins() {
+  const list = $('savedLoginList');
+  const select = $('savedLoginSelect');
+  list.replaceChildren();
+  select.replaceChildren();
+  const emptyOption = document.createElement('option');
+  emptyOption.value = '';
+  emptyOption.textContent = 'No saved login';
+  select.append(emptyOption);
+  const defaultId = defaultSavedLoginId();
+  $('savedLoginEmpty').classList.toggle('hidden', savedLogins.length > 0);
+  for (const login of savedLogins) {
+    const option = document.createElement('option');
+    option.value = login.id;
+    option.textContent = `${login.name} (${login.username})${login.id === defaultId ? ' · Default' : ''}`;
+    select.append(option);
+
+    const row = document.createElement('div');
+    row.className = 'profile-item';
+    const edit = document.createElement('button');
+    edit.className = 'profile-connect';
+    edit.type = 'button';
+    const label = document.createElement('span');
+    label.className = 'profile-line';
+    label.textContent = `${login.name} – ${login.username}${login.id === defaultId ? ' · Default' : ''}`;
+    edit.append(label);
+    edit.addEventListener('click', () => { void openSavedLoginForm(login); });
+    const actions = document.createElement('div');
+    actions.className = 'profile-actions';
+    const use = document.createElement('button');
+    use.className = 'profile-action';
+    use.type = 'button';
+    use.textContent = 'Use';
+    use.addEventListener('click', () => {
+      selectedSavedLoginId = login.id;
+      localStorage.setItem('nodebox.selected-saved-login', login.id);
+      renderSavedLogins();
+    });
+    const remove = document.createElement('button');
+    remove.className = 'profile-action delete';
+    remove.type = 'button';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', `Delete ${login.name}`);
+    remove.addEventListener('click', async () => {
+      savedLogins = savedLogins.filter((item) => item.id !== login.id);
+      if (defaultId === login.id) localStorage.removeItem('nodebox.default-saved-login');
+      if (selectedSavedLoginId === login.id) {
+        selectedSavedLoginId = defaultSavedLoginId();
+        localStorage.setItem('nodebox.selected-saved-login', selectedSavedLoginId);
+      }
+      saveSavedLogins();
+      await window.nodebox.deleteSavedLoginPassword(login.id).catch(() => {});
+      renderSavedLogins();
+    });
+    actions.append(use, remove);
+    row.append(edit, actions);
+    list.append(row);
+  }
+  if (!savedLogins.some((login) => login.id === selectedSavedLoginId)) selectedSavedLoginId = defaultId;
+  select.value = selectedSavedLoginId;
+}
+
+async function openSavedLoginForm(login = null) {
+  editingSavedLoginId = login?.id || null;
+  editingSavedLoginHasPassword = login ? Boolean(await window.nodebox.getSavedLoginPassword(login.id).catch(() => null)) : false;
+  $('savedLoginName').value = login?.name || '';
+  $('savedLoginUsername').value = login?.username || '';
+  $('savedLoginPassword').value = '';
+  $('savedLoginDefault').checked = login?.id === defaultSavedLoginId();
+  $('saveSavedLogin').textContent = login ? 'Save changes' : 'Save';
+  $('savedLoginForm').classList.remove('hidden');
+  $('savedLoginName').focus();
+}
+
+function closeSavedLoginForm() {
+  editingSavedLoginId = null;
+  editingSavedLoginHasPassword = false;
+  $('savedLoginForm').classList.add('hidden');
+  $('savedLoginName').value = '';
+  $('savedLoginUsername').value = '';
+  $('savedLoginPassword').value = '';
+  $('savedLoginDefault').checked = false;
+  $('saveSavedLogin').textContent = 'Save';
 }
 
 function loadFolders() {
@@ -419,7 +542,7 @@ async function connectProfile(profile) {
     const savedPassword = await window.nodebox.getProfilePassword(profile.id).catch(() => null);
     if (savedPassword) {
       $('password').value = savedPassword;
-      connect();
+      connect(false);
       return;
     }
     pendingProfileConnection = true;
@@ -433,7 +556,7 @@ async function connectProfile(profile) {
     showToast(`Enter the ${profile.authType === 'password' ? 'password' : 'private key'} and select Done to connect.`);
     return;
   }
-  connect();
+  connect(false);
 }
 
 function updateProfilePasswordForm() {
@@ -743,8 +866,20 @@ function handleAuthInput(session, data) {
   }
 }
 
-async function connect() {
+async function connect(useSelectedLogin = true) {
   if (connectionInProgress) return;
+  if (useSelectedLogin && selectedSavedLoginId) {
+    const login = savedLogins.find((item) => item.id === selectedSavedLoginId);
+    const password = login ? await window.nodebox.getSavedLoginPassword(login.id).catch(() => null) : null;
+    if (!login || !password) {
+      showToast('The selected saved login has no available password. Edit it in Settings or choose No saved login.');
+      return;
+    }
+    $('username').value = login.username;
+    $('password').value = password;
+    $('authType').value = 'password';
+    updateAuthForm();
+  }
   const host = $('host').value.trim();
   const port = Number($('port').value || 22);
   const username = $('username').value.trim();
@@ -817,7 +952,7 @@ function saveConnectionOptions() {
   const connectAfterOptions = pendingProfileConnection;
   pendingProfileConnection = false;
   closeConnectionOptions();
-  if (connectAfterOptions) connect();
+  if (connectAfterOptions) connect(false);
 }
 
 $('authType').addEventListener('change', updateAuthForm);
@@ -830,6 +965,17 @@ document.addEventListener('keydown', (event) => {
 });
 $('authType').addEventListener('keydown', (event) => { if (event.key === 'Enter') saveConnectionOptions(); });
 updateAuthForm();
+
+$('minimizeWindow').addEventListener('click', () => {
+  window.nodebox.minimizeWindow().catch((error) => showToast(`Could not minimize the window: ${error.message}`));
+});
+$('maximizeWindow').addEventListener('click', async () => {
+  try { updateMaximizeButton(await window.nodebox.toggleMaximizeWindow()); }
+  catch (error) { showToast(`Could not resize the window: ${error.message}`); }
+});
+$('closeWindow').addEventListener('click', () => {
+  window.nodebox.closeWindow().catch((error) => showToast(`Could not close the window: ${error.message}`));
+});
 
 $('sendToAll').addEventListener('click', () => {
   sendToAll = !sendToAll;
@@ -877,17 +1023,55 @@ $('openCommands').addEventListener('click', () => {
   else { managerOpen = true; activeManager = 'commands'; }
   updateManagerPanel();
 });
-$('openProfiles').addEventListener('click', () => {
-  if (managerOpen && activeManager === 'profiles') managerOpen = false;
-  else { managerOpen = true; activeManager = 'profiles'; }
-  updateManagerPanel();
-});
 $('openSettings').addEventListener('click', () => {
   if (managerOpen && activeManager === 'settings') managerOpen = false;
   else { managerOpen = true; activeManager = 'settings'; }
   updateManagerPanel();
 });
 $('closeManager').addEventListener('click', () => { managerOpen = false; updateManagerPanel(); });
+$('savedLoginSelect').addEventListener('change', () => {
+  selectedSavedLoginId = $('savedLoginSelect').value;
+  localStorage.setItem('nodebox.selected-saved-login', selectedSavedLoginId);
+  if (!selectedSavedLoginId) {
+    $('username').value = '';
+    $('password').value = '';
+    $('authType').value = 'interactive';
+    updateAuthForm();
+  }
+});
+$('addSavedLogin').addEventListener('click', () => { void openSavedLoginForm(); });
+$('cancelSavedLogin').addEventListener('click', closeSavedLoginForm);
+$('saveSavedLogin').addEventListener('click', async () => {
+  const name = $('savedLoginName').value.trim();
+  const username = $('savedLoginUsername').value.trim();
+  const password = $('savedLoginPassword').value;
+  if (!name || !username) { showToast('Enter a login name and SSH user name.'); return; }
+  const loginId = editingSavedLoginId || crypto.randomUUID();
+  if (!password && !editingSavedLoginHasPassword) {
+    $('savedLoginPassword').focus();
+    showToast('Enter a password to save this login securely.');
+    return;
+  }
+  try {
+    if (password) await window.nodebox.saveSavedLoginPassword(loginId, password);
+  } catch (error) {
+    showToast(`Could not save the login password: ${error.message}`);
+    return;
+  }
+  const login = { id: loginId, name, username };
+  if (editingSavedLoginId) savedLogins = savedLogins.map((item) => item.id === editingSavedLoginId ? login : item);
+  else savedLogins.push(login);
+  if ($('savedLoginDefault').checked) {
+    localStorage.setItem('nodebox.default-saved-login', loginId);
+    selectedSavedLoginId = loginId;
+    localStorage.setItem('nodebox.selected-saved-login', loginId);
+  } else if (defaultSavedLoginId() === loginId) {
+    localStorage.removeItem('nodebox.default-saved-login');
+  }
+  saveSavedLogins();
+  renderSavedLogins();
+  closeSavedLoginForm();
+});
 $('addProfile').addEventListener('click', () => { selectedFolderId = null; void openProfileForm(); });
 $('cancelProfile').addEventListener('click', closeProfileForm);
 $('addFolder').addEventListener('click', () => openFolderForm());
@@ -959,9 +1143,11 @@ restoreToolbarLabels();
 renderSessionManager();
 renderCommandManager();
 renderProfiles();
+renderSavedLogins();
 updateSplitViewButton();
 updateSendToAllButton();
 updateCloseAllButton();
+updateMaximizeButton(false);
 updateManagerPanel();
 
 $('chooseKey').addEventListener('click', async () => {

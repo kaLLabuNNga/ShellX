@@ -16,20 +16,26 @@ body { margin: 0; min-width: 840px; min-height: 600px; height: 100vh; overflow: 
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .48; }
-.topbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 0 10px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.topbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 0 6px 0 10px; background: var(--surface); border-bottom: 1px solid var(--line); -webkit-app-region: drag; }
+.topbar button, .topbar input, .topbar .quick-connect, .topbar .top-actions { -webkit-app-region: no-drag; }
 #app { height: 100vh; display: grid; grid-template-rows: 32px minmax(0, 1fr) 28px; background: #101318; }
 .brand { display: flex; align-items: center; flex: none; }
 .brand-mark { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: #2569b8; color: #fff; font-size: 14px; font-weight: 800; }
-.quick-connect { display: grid; grid-template-columns: 170px 50px 30px; align-items: center; justify-self: start; gap: 6px; min-width: 0; }
-.quick-connect input, .dialog-card input, .dialog-card select, .dialog-card textarea { color: #e8edf5; background: #11151b; border: 1px solid #303844; border-radius: 6px; outline: none; }
+.quick-connect { display: grid; grid-template-columns: 170px 50px 138px 30px; align-items: center; justify-self: start; gap: 6px; min-width: 0; }
+.quick-connect input, .quick-connect select, .dialog-card input, .dialog-card select, .dialog-card textarea { color: #e8edf5; background: #11151b; border: 1px solid #303844; border-radius: 6px; outline: none; }
 .quick-connect input { height: 30px; padding: 0 9px; font-size: 12px; }
-.quick-connect input:focus, .dialog-card input:focus, .dialog-card select:focus, .dialog-card textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px #69a7ff22; }
+.quick-connect input:focus, .quick-connect select:focus, .dialog-card input:focus, .dialog-card select:focus, .dialog-card textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px #69a7ff22; }
 .host-input { width: 100%; min-width: 0; }
 .protocol-badge { height: 30px; display: flex; align-items: center; justify-content: center; border: 1px solid #303844; border-radius: 6px; color: #b9c4d2; background: #11151b; font-size: 10px; font-weight: 650; letter-spacing: .04em; }
+.saved-login-select { width: 100%; height: 30px; padding: 0 7px; font-size: 11px; }
 .options-button { height: 30px; border: 1px solid #394454; border-radius: 6px; color: #b9c4d2; background: var(--surface-raised); font-size: 15px; }
 .options-button:hover, .icon-button:hover { border-color: #6b7d91; color: #fff; }
 .small-primary-button:hover { background: #2a76ce; }
 .top-actions { display: flex; align-items: center; gap: 6px; }
+.window-controls { display: flex; align-self: stretch; align-items: stretch; margin-left: 2px; border-left: 1px solid #303844; }
+.window-control { width: 30px; padding: 0; border: 0; color: #c5cfda; background: transparent; font-size: 15px; line-height: 1; }
+.window-control:hover { background: #2a3441; color: #fff; }
+.window-control.close-window:hover { background: #c42b1c; color: #fff; }
 .logging-button, .send-all-button, .close-all-button { width: 30px; height: 30px; padding: 0; border: 1px solid #394454; border-radius: 6px; background: var(--surface-raised); color: #c4ceda; display: flex; align-items: center; justify-content: center; }
 .toolbar-label { display: none; white-space: nowrap; }
 #app.toolbar-labels .toolbar-label { display: inline; }
@@ -139,6 +145,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .command-action:hover { color: #dce4ee; background: #27303b; }
 .command-action.delete { font-size: 16px; }
 .settings-group { display: flex; flex-direction: column; gap: 7px; margin-top: 3px; }
+.saved-logins-settings { margin-top: 18px; padding-top: 14px; border-top: 1px solid #29313c; }
 .settings-toggle { display: flex; align-items: flex-start; gap: 9px; padding: 10px; border: 1px solid #2d3947; border-radius: 7px; color: #cbd6e2; background: #151b23; cursor: pointer; }
 .settings-toggle:hover { border-color: #49627c; background: #19222d; }
 .settings-toggle input { width: 15px; height: 15px; margin: 1px 0 0; accent-color: var(--accent); }
@@ -205,7 +212,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 @keyframes pulse { to { opacity: .45; } }
 @media (max-width: 1050px) {
   .topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 0 10px; }
-  .quick-connect { grid-template-columns: 150px 50px 30px; gap: 6px; }
+  .quick-connect { grid-template-columns: 150px 50px 118px 30px; gap: 6px; }
   .protocol-badge, .options-button { height: 30px; }
   .logging-button { width: 30px; height: 30px; }
   .workspace.panel-open { grid-template-columns: 44px 235px minmax(0, 1fr); }
