@@ -62,6 +62,7 @@
         </nav>
 
         <aside id="managerPanel" class="manager-panel" aria-label="Session Manager">
+          <div id="managerResize" class="manager-resize" role="separator" tabindex="0" aria-label="Resize manager panel" aria-orientation="vertical" aria-valuemin="200" aria-valuemax="600" title="Drag to resize manager"></div>
           <div class="manager-heading">
             <h2 id="managerTitle">Session Manager</h2>
             <button id="closeManager" class="icon-button" type="button" aria-label="Close manager">×</button>
@@ -89,7 +90,9 @@
                   <button id="saveFolder" class="small-primary-button" type="button">Create folder</button>
                 </div>
               </div>
-              <div id="profileForm" class="profile-form hidden">
+              <div id="profileDialog" class="dialog-backdrop hidden" role="presentation">
+              <div id="profileForm" class="profile-form editor-dialog" role="dialog" aria-modal="true" aria-labelledby="profileDialogTitle">
+                <div class="dialog-heading"><h2 id="profileDialogTitle">Session profile</h2><button id="closeProfileDialog" class="icon-button" type="button" aria-label="Close session profile">×</button></div>
                 <label>Profile name<input id="profileName" maxlength="64" placeholder="e.g. Core switch" /></label>
                 <label>Folder<select id="profileFolder"></select></label>
                 <label>Host<input id="profileHost" maxlength="253" placeholder="IP address or DNS name" /></label>
@@ -107,6 +110,7 @@
                   <button id="saveProfile" class="small-primary-button" type="button">Save</button>
                 </div>
               </div>
+              </div>
               <div id="profileList" class="profile-list"></div>
               <div id="profileEmpty" class="manager-empty">No saved profiles or folders yet.</div>
             </div>
@@ -114,14 +118,25 @@
 
           <section id="commandManager" class="manager-content hidden">
             <p class="manager-hint">Reusable commands are sent to the active terminal.</p>
-            <button id="addCommand" class="add-command-button" type="button"><span>＋</span> New command</button>
-            <div id="commandForm" class="command-form hidden">
+            <div class="profiles-heading"><div class="panel-caption">SAVED COMMANDS</div><div class="profile-add-actions"><button id="addCommandFolder" class="add-profile-button" type="button"><span>＋</span> Folder</button><button id="addCommand" class="add-profile-button" type="button"><span>＋</span> Command</button></div></div>
+            <input id="commandSearch" class="profile-search" type="search" placeholder="Search commands or folders" aria-label="Search commands or folders" />
+            <div id="commandRootDrop" class="profile-root-drop" hidden>Drop here to move to top level</div>
+            <div id="commandFolderForm" class="profile-form hidden">
+              <label>Folder name<input id="commandFolderName" maxlength="64" placeholder="e.g. Diagnostics" /></label>
+              <label id="commandFolderParentOption">Parent folder<select id="commandFolderParent"></select></label>
+              <div class="profile-form-actions"><button id="cancelCommandFolder" class="secondary-button" type="button">Cancel</button><button id="saveCommandFolder" class="small-primary-button" type="button">Create folder</button></div>
+            </div>
+            <div id="commandDialog" class="dialog-backdrop hidden" role="presentation">
+            <div id="commandForm" class="command-form editor-dialog" role="dialog" aria-modal="true" aria-labelledby="commandDialogTitle">
+              <div class="dialog-heading"><h2 id="commandDialogTitle">Command</h2><button id="closeCommandDialog" class="icon-button" type="button" aria-label="Close command">×</button></div>
               <label>Command name<input id="commandName" maxlength="64" placeholder="e.g. Show version" /></label>
+              <label>Folder<select id="commandFolder"></select></label>
               <label>Command<textarea id="commandText" rows="3" maxlength="2000" placeholder="show version"></textarea></label>
               <div class="command-form-actions">
                 <button id="cancelCommand" class="secondary-button" type="button">Cancel</button>
                 <button id="saveCommand" class="small-primary-button" type="button">Save</button>
               </div>
+            </div>
             </div>
             <div id="commandList" class="command-list"></div>
             <div id="commandEmpty" class="manager-empty">No commands yet. Add one to keep a frequently used command nearby.</div>

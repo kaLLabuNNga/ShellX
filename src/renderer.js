@@ -13,6 +13,10 @@ let managerOpen = true;
 let activeManager = 'sessions';
 let editingCommandId = null;
 let commands = loadCommands();
+let commandFolders = loadCommandFolders();
+let collapsedCommandFolders = loadCollapsedCommandFolders();
+let editingCommandFolderId = null;
+let draggedCommandItem = null;
 let editingProfileId = null;
 let profiles = loadProfiles();
 let folders = loadFolders();
@@ -137,6 +141,51 @@ function restoreToolbarLabels() {
   updateToolbarLabels();
 }
 
+const minManagerWidth = 200;
+const maxManagerWidth = 600;
+let managerWidth = Number(localStorage.getItem('nodebox.manager-width')) || 270;
+managerWidth = Math.max(minManagerWidth, Math.min(maxManagerWidth, managerWidth));
+
+function setManagerWidth(width, persist = false) {
+  const workspace = $('workspace');
+  const available = workspace.clientWidth - $('openSessions').parentElement.getBoundingClientRect().width - 320;
+  managerWidth = Math.round(Math.max(minManagerWidth, Math.min(maxManagerWidth, available, width)));
+  workspace.style.setProperty('--manager-width', `${managerWidth}px`);
+  $('managerResize').setAttribute('aria-valuenow', String(managerWidth));
+  if (persist) localStorage.setItem('nodebox.manager-width', String(managerWidth));
+  scheduleActiveTerminalFit();
+}
+
+function enableManagerResize() {
+  const handle = $('managerResize');
+  const workspace = $('workspace');
+  handle.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || !managerOpen) return;
+    event.preventDefault();
+    const initialX = event.clientX;
+    const initialWidth = $('managerPanel').getBoundingClientRect().width;
+    workspace.classList.add('resizing-manager');
+    handle.setPointerCapture(event.pointerId);
+    const move = (moveEvent) => setManagerWidth(initialWidth + moveEvent.clientX - initialX);
+    const finish = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', finish);
+      handle.removeEventListener('pointercancel', finish);
+      workspace.classList.remove('resizing-manager');
+      setManagerWidth(managerWidth, true);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', finish);
+    handle.addEventListener('pointercancel', finish);
+  });
+  handle.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    setManagerWidth(managerWidth + (event.key === 'ArrowRight' ? 10 : -10), true);
+  });
+  setManagerWidth(managerWidth);
+}
+
 function updateManagerPanel() {
   $('workspace').classList.toggle('panel-open', managerOpen);
   const titles = { sessions: 'Session Manager', commands: 'Command Manager', settings: 'Settings' };
@@ -223,6 +272,30 @@ function loadCommands() {
 
 function saveCommands() {
   localStorage.setItem('nodebox.commands', JSON.stringify(commands));
+}
+
+function loadCommandFolders() {
+  try { const data = JSON.parse(localStorage.getItem('nodebox.command-folders') || '[]'); return Array.isArray(data) ? data.filter((item) => item && typeof item.id === 'string' && typeof item.name === 'string').map((item) => ({ id: item.id, name: item.name, parentId: typeof item.parentId === 'string' ? item.parentId : null })) : []; }
+  catch { return []; }
+}
+function saveCommandFolders() { localStorage.setItem('nodebox.command-folders', JSON.stringify(commandFolders)); }
+function loadCollapsedCommandFolders() {
+  try { const data = JSON.parse(localStorage.getItem('nodebox.collapsed-command-folders') || '[]'); return new Set(Array.isArray(data) ? data.filter((id) => typeof id === 'string') : []); }
+  catch { return new Set(); }
+}
+function saveCollapsedCommandFolders() { localStorage.setItem('nodebox.collapsed-command-folders', JSON.stringify([...collapsedCommandFolders])); }
+
+function populateCommandFolders(select, selectedId = null) {
+  select.replaceChildren(new Option('No folder', ''));
+  const append = (parentId, depth = 0, path = new Set()) => {
+    for (const folder of commandFolders.filter((item) => item.parentId === parentId)) {
+      if (path.has(folder.id)) continue;
+      select.add(new Option(`${'— '.repeat(depth)}${folder.name}`, folder.id));
+      append(folder.id, depth + 1, new Set([...path, folder.id]));
+    }
+  };
+  append(null);
+  select.value = commandFolders.some((folder) => folder.id === selectedId) ? selectedId : '';
 }
 
 function loadProfiles() {
@@ -419,6 +492,7 @@ function createProfileItem(profile, depth = 0) {
   const row = document.createElement('div');
   row.className = 'profile-item';
   makeProfileDraggable(row, 'profile', profile.id);
+  enableProfileReorder(row, profile);
   row.style.marginLeft = `${depth * 14}px`;
   const connect = document.createElement('button');
   connect.className = 'profile-connect';
@@ -477,7 +551,39 @@ function makeProfileDraggable(element, kind, id) {
   element.addEventListener('dragend', () => {
     draggedProfileItem = null;
     $('profileRootDrop').hidden = true;
-    document.querySelectorAll('.drop-target').forEach((item) => item.classList.remove('drop-target'));
+    document.querySelectorAll('.drop-target, .drop-before, .drop-after').forEach((item) => item.classList.remove('drop-target', 'drop-before', 'drop-after'));
+  });
+}
+
+function enableProfileReorder(element, targetProfile) {
+  const canReorder = () => {
+    if ($('profileSearch').value.trim() || draggedProfileItem?.kind !== 'profile' || draggedProfileItem.id === targetProfile.id) return false;
+    const source = profiles.find((item) => item.id === draggedProfileItem.id);
+    return Boolean(source) && (source.folderId || null) === (targetProfile.folderId || null);
+  };
+  element.addEventListener('dragover', (event) => {
+    if (!canReorder()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'move';
+    const before = event.clientY < element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2;
+    element.classList.toggle('drop-before', before);
+    element.classList.toggle('drop-after', !before);
+  });
+  element.addEventListener('dragleave', () => element.classList.remove('drop-before', 'drop-after'));
+  element.addEventListener('drop', (event) => {
+    if (!canReorder()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const before = event.clientY < element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2;
+    const sourceIndex = profiles.findIndex((item) => item.id === draggedProfileItem.id);
+    const [source] = profiles.splice(sourceIndex, 1);
+    const targetIndex = profiles.findIndex((item) => item.id === targetProfile.id);
+    profiles.splice(targetIndex + (before ? 0 : 1), 0, source);
+    saveProfiles();
+    draggedProfileItem = null;
+    $('profileRootDrop').hidden = true;
+    renderProfiles();
   });
 }
 
@@ -495,26 +601,45 @@ function canMoveProfileItem(targetId) {
 }
 
 function enableProfileDrop(element, targetId) {
+  const folderSortPosition = (event) => {
+    if ($('profileSearch').value.trim() || !targetId || draggedProfileItem?.kind !== 'folder') return null;
+    const source = folders.find((item) => item.id === draggedProfileItem.id);
+    const target = folders.find((item) => item.id === targetId);
+    if (!source || !target || source.id === target.id || (source.parentId || null) !== (target.parentId || null)) return null;
+    const bounds = element.getBoundingClientRect();
+    const position = (event.clientY - bounds.top) / bounds.height;
+    return position < 0.3 ? 'before' : position > 0.7 ? 'after' : null;
+  };
   element.addEventListener('dragover', (event) => {
     if (!canMoveProfileItem(targetId)) return;
     event.preventDefault();
     event.stopPropagation();
     event.dataTransfer.dropEffect = 'move';
-    element.classList.add('drop-target');
+    const sortPosition = folderSortPosition(event);
+    element.classList.toggle('drop-before', sortPosition === 'before');
+    element.classList.toggle('drop-after', sortPosition === 'after');
+    element.classList.toggle('drop-target', !sortPosition);
   });
-  element.addEventListener('dragleave', () => element.classList.remove('drop-target'));
+  element.addEventListener('dragleave', () => element.classList.remove('drop-target', 'drop-before', 'drop-after'));
   element.addEventListener('drop', (event) => {
     if (!canMoveProfileItem(targetId)) return;
     event.preventDefault();
     event.stopPropagation();
-    if (draggedProfileItem.kind === 'profile') {
+    const sortPosition = folderSortPosition(event);
+    if (sortPosition) {
+      const sourceIndex = folders.findIndex((item) => item.id === draggedProfileItem.id);
+      const [source] = folders.splice(sourceIndex, 1);
+      const targetIndex = folders.findIndex((item) => item.id === targetId);
+      folders.splice(targetIndex + (sortPosition === 'after' ? 1 : 0), 0, source);
+      saveFolders();
+    } else if (draggedProfileItem.kind === 'profile') {
       profiles = profiles.map((item) => item.id === draggedProfileItem.id ? { ...item, folderId: targetId } : item);
       saveProfiles();
     } else {
       folders = folders.map((item) => item.id === draggedProfileItem.id ? { ...item, parentId: targetId } : item);
       saveFolders();
     }
-    if (targetId) { collapsedFolderIds.delete(targetId); saveCollapsedFolders(); }
+    if (targetId && !sortPosition) { collapsedFolderIds.delete(targetId); saveCollapsedFolders(); }
     draggedProfileItem = null;
     $('profileRootDrop').hidden = true;
     renderProfiles();
@@ -607,14 +732,14 @@ async function openProfileForm(profile = null, sourceSession = null) {
   $('saveProfilePassword').checked = editingProfileHasPassword;
   updateProfilePasswordForm();
   $('saveProfile').textContent = profile ? 'Save changes' : 'Save';
-  $('profileForm').classList.remove('hidden');
-  if (sourceSession) $('profileForm').scrollIntoView({ block: 'nearest' });
+  $('profileDialogTitle').textContent = profile ? 'Edit session profile' : 'New session profile';
+  $('profileDialog').classList.remove('hidden');
   $('profileName').focus();
 }
 
 function closeProfileForm() {
   editingProfileId = null;
-  $('profileForm').classList.add('hidden');
+  $('profileDialog').classList.add('hidden');
   $('profileName').value = '';
   $('profileHost').value = '';
   $('profilePort').value = '22';
@@ -635,7 +760,7 @@ function openFolderForm(parentId = null, folder = null) {
   $('saveFolder').textContent = folder ? 'Save name' : 'Create folder';
   populateFolderSelect($('folderParent'), parentId);
   $('folderForm').classList.remove('hidden');
-  $('profileForm').classList.add('hidden');
+  closeProfileForm();
   $('folderName').focus();
 }
 
@@ -713,23 +838,95 @@ function updateProfilePasswordForm() {
   if (!isPassword && !usesSavedLogin) $('saveProfilePassword').checked = false;
 }
 
+function makeCommandDraggable(element, kind, id) {
+  element.draggable = true;
+  element.addEventListener('dragstart', (event) => { draggedCommandItem = { kind, id }; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', id); $('commandRootDrop').hidden = false; });
+  element.addEventListener('dragend', () => { draggedCommandItem = null; $('commandRootDrop').hidden = true; document.querySelectorAll('.drop-target, .drop-before, .drop-after').forEach((item) => item.classList.remove('drop-target', 'drop-before', 'drop-after')); });
+}
+
+function enableCommandDrop(element, targetKind, targetId) {
+  const getOperation = (event) => {
+    if (!draggedCommandItem || (draggedCommandItem.kind === targetKind && draggedCommandItem.id === targetId)) return null;
+    if (targetKind === 'command') {
+      if (draggedCommandItem.kind !== 'command' || $('commandSearch').value.trim()) return null;
+      const source = commands.find((item) => item.id === draggedCommandItem.id);
+      const target = commands.find((item) => item.id === targetId);
+      if (!source || !target || (source.folderId || null) !== (target.folderId || null)) return null;
+      const bounds = element.getBoundingClientRect();
+      return event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after';
+    }
+    if (draggedCommandItem.kind === 'folder') {
+      let id = targetId; const seen = new Set();
+      while (id && !seen.has(id)) { if (id === draggedCommandItem.id) return null; seen.add(id); id = commandFolders.find((folder) => folder.id === id)?.parentId || null; }
+      const source = commandFolders.find((folder) => folder.id === draggedCommandItem.id);
+      const target = commandFolders.find((folder) => folder.id === targetId);
+      if (source && target && ! $('commandSearch').value.trim() && (source.parentId || null) === (target.parentId || null)) {
+        const bounds = element.getBoundingClientRect(); const position = (event.clientY - bounds.top) / bounds.height;
+        if (position < 0.3) return 'before';
+        if (position > 0.7) return 'after';
+      }
+    }
+    return 'move';
+  };
+  element.addEventListener('dragover', (event) => { const op = getOperation(event); if (!op) return; event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'move'; element.classList.toggle('drop-before', op === 'before'); element.classList.toggle('drop-after', op === 'after'); element.classList.toggle('drop-target', op === 'move'); });
+  element.addEventListener('dragleave', () => element.classList.remove('drop-before', 'drop-after', 'drop-target'));
+  element.addEventListener('drop', (event) => {
+    const op = getOperation(event); if (!op) return;
+    event.preventDefault(); event.stopPropagation();
+    if (op === 'move') {
+      if (draggedCommandItem.kind === 'command') { commands = commands.map((item) => item.id === draggedCommandItem.id ? { ...item, folderId: targetId } : item); saveCommands(); }
+      else { commandFolders = commandFolders.map((item) => item.id === draggedCommandItem.id ? { ...item, parentId: targetId } : item); saveCommandFolders(); }
+      if (targetId) { collapsedCommandFolders.delete(targetId); saveCollapsedCommandFolders(); }
+    } else {
+      const items = draggedCommandItem.kind === 'command' ? commands : commandFolders;
+      const index = items.findIndex((item) => item.id === draggedCommandItem.id);
+      const [source] = items.splice(index, 1);
+      const targetIndex = items.findIndex((item) => item.id === targetId);
+      items.splice(targetIndex + (op === 'after' ? 1 : 0), 0, source);
+      if (draggedCommandItem.kind === 'command') saveCommands(); else saveCommandFolders();
+    }
+    draggedCommandItem = null; $('commandRootDrop').hidden = true; renderCommandManager();
+  });
+}
+
+function openCommandFolderForm(parentId = null, folder = null) {
+  editingCommandFolderId = folder?.id || null;
+  $('commandFolderName').value = folder?.name || '';
+  $('commandFolderParentOption').classList.toggle('hidden', Boolean(folder));
+  $('saveCommandFolder').textContent = folder ? 'Save name' : 'Create folder';
+  populateCommandFolders($('commandFolderParent'), parentId);
+  $('commandFolderForm').classList.remove('hidden');
+  closeCommandForm();
+  $('commandFolderName').focus();
+}
+function closeCommandFolderForm() {
+  editingCommandFolderId = null; $('commandFolderForm').classList.add('hidden'); $('commandFolderName').value = ''; $('commandFolderParentOption').classList.remove('hidden');
+}
+
 function renderCommandManager() {
   const list = $('commandList');
   list.replaceChildren();
-  $('commandEmpty').classList.toggle('hidden', commands.length > 0);
-  for (const command of commands) {
+  const query = $('commandSearch').value.trim().toLocaleLowerCase();
+  const matchingFolders = new Set();
+  const includeParents = (id) => { const seen = new Set(); while (id && !seen.has(id)) { seen.add(id); matchingFolders.add(id); id = commandFolders.find((folder) => folder.id === id)?.parentId || null; } };
+  if (query) {
+    for (const folder of commandFolders) if (folder.name.toLocaleLowerCase().includes(query)) includeParents(folder.id);
+    for (const command of commands) if (command.name.toLocaleLowerCase().includes(query)) includeParents(command.folderId);
+  }
+  const matches = (command) => !query || command.name.toLocaleLowerCase().includes(query);
+  const appendCommand = (command, depth = 0) => {
     const row = document.createElement('div');
     row.className = 'command-item';
+    row.style.marginLeft = `${depth * 14}px`;
+    makeCommandDraggable(row, 'command', command.id);
+    enableCommandDrop(row, 'command', command.id);
     const send = document.createElement('button');
     send.className = 'command-send';
     send.type = 'button';
     const name = document.createElement('span');
     name.className = 'command-name';
     name.textContent = command.name;
-    const text = document.createElement('code');
-    text.className = 'command-preview';
-    text.textContent = command.command;
-    send.append(name, text);
+    send.append(name);
     send.addEventListener('click', () => {
       const session = activeSession();
       if (sendToAll) {
@@ -747,6 +944,13 @@ function renderCommandManager() {
     edit.type = 'button';
     edit.textContent = 'Edit';
     edit.addEventListener('click', () => openCommandForm(command));
+    const duplicate = document.createElement('button');
+    duplicate.className = 'command-action';
+    duplicate.type = 'button';
+    duplicate.textContent = '⧉';
+    duplicate.title = `Duplicate ${command.name}`;
+    duplicate.setAttribute('aria-label', duplicate.title);
+    duplicate.addEventListener('click', () => { commands.push({ ...command, id: crypto.randomUUID(), name: `${command.name.slice(0, 57)} (copy)` }); saveCommands(); renderCommandManager(); });
     const remove = document.createElement('button');
     remove.className = 'command-action delete';
     remove.type = 'button';
@@ -757,24 +961,57 @@ function renderCommandManager() {
       saveCommands();
       renderCommandManager();
     });
-    actions.append(edit, remove);
+    actions.append(edit, duplicate, remove);
     row.append(send, actions);
     list.append(row);
-  }
+  };
+  for (const command of commands.filter((item) => !commandFolders.some((folder) => folder.id === item.folderId) && matches(item))) appendCommand(command);
+  const appendFolder = (folder, depth = 0, path = new Set()) => {
+    if (path.has(folder.id) || (query && !matchingFolders.has(folder.id))) return;
+    const nextPath = new Set([...path, folder.id]);
+    const row = document.createElement('div');
+    row.className = 'folder-item';
+    row.style.marginLeft = `${depth * 14}px`;
+    makeCommandDraggable(row, 'folder', folder.id);
+    enableCommandDrop(row, 'folder', folder.id);
+    const label = document.createElement('button');
+    label.type = 'button'; label.className = 'folder-label'; label.textContent = folder.name;
+    const collapsed = !query && collapsedCommandFolders.has(folder.id);
+    label.setAttribute('aria-expanded', String(!collapsed));
+    label.title = collapsed ? `Expand ${folder.name}` : `Collapse ${folder.name}`;
+    label.addEventListener('click', () => { if (collapsedCommandFolders.has(folder.id)) collapsedCommandFolders.delete(folder.id); else collapsedCommandFolders.add(folder.id); saveCollapsedCommandFolders(); renderCommandManager(); });
+    const actions = document.createElement('div'); actions.className = 'folder-actions';
+    const add = document.createElement('button'); add.type = 'button'; add.className = 'folder-action'; add.textContent = '+'; add.title = 'New subfolder'; add.setAttribute('aria-label', `New subfolder in ${folder.name}`); add.addEventListener('click', () => openCommandFolderForm(folder.id));
+    const rename = document.createElement('button'); rename.type = 'button'; rename.className = 'folder-action'; rename.textContent = '✎'; rename.title = `Rename ${folder.name}`; rename.setAttribute('aria-label', rename.title); rename.addEventListener('click', () => openCommandFolderForm(folder.parentId, folder));
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'folder-action delete'; remove.textContent = '×'; remove.title = `Delete ${folder.name}`; remove.setAttribute('aria-label', remove.title); remove.addEventListener('click', () => {
+      if (commandFolders.some((item) => item.parentId === folder.id) || commands.some((item) => item.folderId === folder.id)) { showToast('Move or delete the contents before deleting this folder.'); return; }
+      commandFolders = commandFolders.filter((item) => item.id !== folder.id); collapsedCommandFolders.delete(folder.id); saveCommandFolders(); saveCollapsedCommandFolders(); renderCommandManager();
+    });
+    actions.append(add, rename, remove); row.append(label, actions); list.append(row);
+    if (collapsed) return;
+    for (const command of commands.filter((item) => item.folderId === folder.id && matches(item))) appendCommand(command, depth + 1);
+    for (const child of commandFolders.filter((item) => item.parentId === folder.id)) appendFolder(child, depth + 1, nextPath);
+  };
+  for (const folder of commandFolders.filter((item) => !commandFolders.some((candidate) => candidate.id === item.parentId))) appendFolder(folder);
+  $('commandEmpty').textContent = query ? 'No matching commands or folders.' : 'No saved commands or folders yet.';
+  $('commandEmpty').classList.toggle('hidden', list.childElementCount > 0);
 }
 
 function openCommandForm(command = null) {
+  closeCommandFolderForm();
   editingCommandId = command?.id || null;
   $('commandName').value = command?.name || '';
   $('commandText').value = command?.command || '';
+  populateCommandFolders($('commandFolder'), command?.folderId || null);
   $('saveCommand').textContent = command ? 'Save changes' : 'Save';
-  $('commandForm').classList.remove('hidden');
+  $('commandDialogTitle').textContent = command ? 'Edit command' : 'New command';
+  $('commandDialog').classList.remove('hidden');
   $('commandName').focus();
 }
 
 function closeCommandForm() {
   editingCommandId = null;
-  $('commandForm').classList.add('hidden');
+  $('commandDialog').classList.add('hidden');
   $('commandName').value = '';
   $('commandText').value = '';
   $('saveCommand').textContent = 'Save';
@@ -965,6 +1202,14 @@ function createSessionTab({ id, host, port, username }) {
   terminal.open(pane);
   terminal.attachCustomKeyEventHandler((event) => {
     const current = sessions.get(id);
+    if (event.type === 'keydown' && event.key === 'Enter' && !event.ctrlKey && !event.altKey && !event.metaKey && current && (current.status === 'connected' || current.authPrompt)) {
+      current.terminal.scrollToBottom();
+      if (sendToAll && current.status === 'connected' && !current.authPrompt) {
+        for (const target of selectedConnectedSessions()) {
+          if (target.id !== current.id) target.terminal.scrollToBottom();
+        }
+      }
+    }
     if (event.type === 'keydown' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === 'r' && current && ['error', 'closed'].includes(current.status) && !current.reconnecting && !current.authPrompt) {
       event.preventDefault();
       void reconnectSession(id);
@@ -1361,6 +1606,8 @@ $('addProfile').addEventListener('click', () => { selectedFolderId = null; void 
 $('profileSearch').addEventListener('input', renderProfiles);
 enableProfileDrop($('profileRootDrop'), null);
 $('cancelProfile').addEventListener('click', closeProfileForm);
+$('closeProfileDialog').addEventListener('click', closeProfileForm);
+$('profileDialog').addEventListener('click', (event) => { if (event.target === $('profileDialog')) closeProfileForm(); });
 $('addFolder').addEventListener('click', () => openFolderForm());
 $('cancelFolder').addEventListener('click', closeFolderForm);
 $('saveFolder').addEventListener('click', () => {
@@ -1421,15 +1668,38 @@ $('saveProfile').addEventListener('click', async () => {
   closeProfileForm();
 });
 $('addCommand').addEventListener('click', () => openCommandForm());
+$('commandSearch').addEventListener('input', renderCommandManager);
+enableCommandDrop($('commandRootDrop'), 'root', null);
+$('addCommandFolder').addEventListener('click', () => openCommandFolderForm());
+$('cancelCommandFolder').addEventListener('click', closeCommandFolderForm);
+$('saveCommandFolder').addEventListener('click', () => {
+  const name = $('commandFolderName').value.trim();
+  const parentId = $('commandFolderParent').value || null;
+  if (!name) { $('commandFolderName').focus(); showToast('Enter a folder name.'); return; }
+  if (editingCommandFolderId) commandFolders = commandFolders.map((folder) => folder.id === editingCommandFolderId ? { ...folder, name } : folder);
+  else {
+    if (parentId && !commandFolders.some((folder) => folder.id === parentId)) { showToast('Choose a valid parent folder.'); return; }
+    commandFolders.push({ id: crypto.randomUUID(), name, parentId });
+  }
+  saveCommandFolders(); closeCommandFolderForm(); renderCommandManager();
+});
 $('cancelCommand').addEventListener('click', closeCommandForm);
+$('closeCommandDialog').addEventListener('click', closeCommandForm);
+$('commandDialog').addEventListener('click', (event) => { if (event.target === $('commandDialog')) closeCommandForm(); });
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (!$('profileDialog').classList.contains('hidden')) closeProfileForm();
+  if (!$('commandDialog').classList.contains('hidden')) closeCommandForm();
+});
 $('saveCommand').addEventListener('click', () => {
   const name = $('commandName').value.trim();
   const command = $('commandText').value.trim();
+  const folderId = $('commandFolder').value || null;
   if (!name || !command) { showToast('Enter a name and a command.'); return; }
   if (editingCommandId) {
-    commands = commands.map((item) => item.id === editingCommandId ? { ...item, name, command } : item);
+    commands = commands.map((item) => item.id === editingCommandId ? { ...item, name, command, folderId } : item);
   } else {
-    commands.push({ id: crypto.randomUUID(), name, command });
+    commands.push({ id: crypto.randomUUID(), name, command, folderId });
   }
   saveCommands();
   renderCommandManager();
@@ -1439,6 +1709,7 @@ restoreRailOrder();
 enableRailReorder();
 restoreRailLabels();
 restoreToolbarLabels();
+enableManagerResize();
 renderSessionManager();
 renderCommandManager();
 renderProfiles();

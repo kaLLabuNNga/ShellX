@@ -4,7 +4,7 @@ Nodebox is a Windows-first SSH terminal client, with macOS and Linux planned lat
 
 ## Download Nodebox for Windows
 
-**[Download Nodebox v0.1.2 (Windows 64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.1.2/Nodebox-0.1.2-windows-x64.zip)**
+**[Download Nodebox v0.1.3 (Windows 64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.1.3/Nodebox-0.1.3-windows-x64.zip)**
 
 1. Download the ZIP and extract it completely.
 2. Open the extracted folder and start `Nodebox.exe`.
@@ -21,9 +21,11 @@ This is an unsigned preview release. Windows may show a security warning. No Nod
 - Switch between active sessions in the left Session Manager.
 - Save SSH connection profiles in the Session Manager and organize them in collapsible nested folders.
 - Search, duplicate and move saved profiles, and save connected sessions as profiles.
+- Resize the manager panel and reorder profiles and folders with drag and drop.
 - Reconnect a disconnected session in the same tab using the reconnect button or the R key.
 - Customize whether the left navigation and top toolbar show icons only or icons with labels in Settings.
-- Save reusable command snippets in the Command Manager.
+- Save reusable command snippets in the Command Manager, organized in searchable folders.
+- Edit session profiles and commands in dedicated dialogs.
 - Confirm and remember SSH server fingerprints before connecting.
 - Save a raw terminal session log to a file.
 - Optionally save a profile password in Windows' encrypted credential storage; private key contents are never saved.
