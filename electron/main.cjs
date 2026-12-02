@@ -165,6 +165,16 @@ ipcMain.handle('profiles:delete-password', (event, profileId) => {
   return true;
 });
 
+ipcMain.handle('profiles:copy-password', (event, { sourceId, targetId } = {}) => {
+  assertLocalSender(event);
+  if (!validSessionId(sourceId) || !validSessionId(targetId)) throw new Error('Invalid profile identifier.');
+  const secrets = readProfileSecrets();
+  if (typeof secrets[sourceId] !== 'string') return false;
+  secrets[targetId] = secrets[sourceId];
+  writeProfileSecrets(secrets);
+  return true;
+});
+
 function savedLoginSecretKey(loginId) {
   return `saved-login:${loginId}`;
 }

@@ -79,6 +79,8 @@
                   <button id="addProfile" class="add-profile-button" type="button"><span>＋</span> Profile</button>
                 </div>
               </div>
+              <input id="profileSearch" class="profile-search" type="search" placeholder="Search profiles or folders" aria-label="Search profiles or folders" />
+              <div id="profileRootDrop" class="profile-root-drop" hidden>Drop here to move to top level</div>
               <div id="folderForm" class="profile-form hidden">
                 <label>Folder name<input id="folderName" maxlength="64" placeholder="e.g. Data center" /></label>
                 <label>Parent folder<select id="folderParent"></select></label>
@@ -91,11 +93,12 @@
                 <label>Profile name<input id="profileName" maxlength="64" placeholder="e.g. Core switch" /></label>
                 <label>Folder<select id="profileFolder"></select></label>
                 <label>Host<input id="profileHost" maxlength="253" placeholder="IP address or DNS name" /></label>
+                <label>Saved login<select id="profileSavedLogin"><option value="">Use profile credentials</option></select></label>
                 <div class="profile-options-grid">
                   <label>Port<input id="profilePort" type="number" min="1" max="65535" value="22" /></label>
                   <label>Authentication<select id="profileAuthType"><option value="interactive">Prompt</option><option value="agent">SSH agent</option><option value="password">Password</option><option value="key">SSH key</option></select></label>
                 </div>
-                <label>SSH user name <span class="optional-label">optional</span><input id="profileUsername" maxlength="128" placeholder="Leave blank to enter it in the terminal" /></label>
+                <label id="profileUsernameOption">SSH user name <span class="optional-label">optional</span><input id="profileUsername" maxlength="128" placeholder="Leave blank to enter it in the terminal" /></label>
                 <label id="profilePasswordOption" class="profile-password-option hidden">SSH password<input id="profilePassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved password" /></label>
                 <label id="saveProfilePasswordOption" class="save-profile-password hidden"><input id="saveProfilePassword" type="checkbox" /> Save password securely on this device</label>
                 <p class="profile-note">Saved passwords are encrypted by Windows and are only used for this profile. SSH keys are selected for each connection.</p>

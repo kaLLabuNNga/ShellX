@@ -96,6 +96,10 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .manager-empty { margin: 12px 5px; color: #8491a2; font-size: 12px; line-height: 1.5; }
 .manager-hint { margin: 0 3px 14px; color: #8f9bad; font-size: 11px; line-height: 1.5; }
 .profiles-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid #29313c; }
+.profile-search { width: 100%; height: 32px; margin: 0 0 9px; padding: 0 8px; border: 1px solid #344255; border-radius: 5px; background: #10151b; color: #e8edf5; font-size: 11px; }
+.profile-root-drop { margin-bottom: 7px; padding: 9px; border: 1px dashed #6688ac; border-radius: 5px; color: #bcd9ff; font-size: 11px; text-align: center; }
+.folder-item.drop-target, .profile-root-drop.drop-target { background: #30455d; outline: 1px solid #80b7ff; }
+.profile-item[draggable="true"], .folder-item[draggable="true"] { cursor: grab; }
 .profiles-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .profiles-heading .panel-caption { padding-bottom: 8px; }
 .profile-add-actions { display: flex; align-items: center; gap: 5px; }

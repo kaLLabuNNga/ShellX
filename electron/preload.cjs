@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('nodebox', {
   getProfilePassword: (profileId) => ipcRenderer.invoke('profiles:get-password', profileId),
   saveProfilePassword: (profileId, password) => ipcRenderer.invoke('profiles:save-password', { profileId, password }),
   deleteProfilePassword: (profileId) => ipcRenderer.invoke('profiles:delete-password', profileId),
+  copyProfilePassword: (sourceId, targetId) => ipcRenderer.invoke('profiles:copy-password', { sourceId, targetId }),
   getSavedLoginPassword: (loginId) => ipcRenderer.invoke('saved-logins:get-password', loginId),
   saveSavedLoginPassword: (loginId, password) => ipcRenderer.invoke('saved-logins:save-password', { loginId, password }),
   deleteSavedLoginPassword: (loginId) => ipcRenderer.invoke('saved-logins:delete-password', loginId),

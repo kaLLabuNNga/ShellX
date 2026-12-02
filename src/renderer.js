@@ -17,6 +17,8 @@ let editingProfileId = null;
 let profiles = loadProfiles();
 let folders = loadFolders();
 let collapsedFolderIds = loadCollapsedFolders();
+let editingFolderId = null;
+let draggedProfileItem = null;
 let savedLogins = loadSavedLogins();
 let editingSavedLoginId = null;
 let editingSavedLoginHasPassword = false;
@@ -207,6 +209,7 @@ function loadProfiles() {
         port,
         username: typeof profile.username === 'string' ? profile.username : '',
         authType: profileAuthTypes.has(profile.authType) ? profile.authType : 'interactive',
+        savedLoginId: typeof profile.savedLoginId === 'string' ? profile.savedLoginId : null,
         folderId: typeof profile.folderId === 'string' ? profile.folderId : null
       }];
     });
@@ -385,6 +388,7 @@ function populateFolderSelect(select, selectedId = null) {
 function createProfileItem(profile, depth = 0) {
   const row = document.createElement('div');
   row.className = 'profile-item';
+  makeProfileDraggable(row, 'profile', profile.id);
   row.style.marginLeft = `${depth * 14}px`;
   const connect = document.createElement('button');
   connect.className = 'profile-connect';
@@ -402,6 +406,20 @@ function createProfileItem(profile, depth = 0) {
   edit.type = 'button';
   edit.textContent = 'Edit';
   edit.addEventListener('click', () => { void openProfileForm(profile); });
+  const duplicate = document.createElement('button');
+  duplicate.className = 'profile-action';
+  duplicate.type = 'button';
+  duplicate.textContent = '⧉';
+  duplicate.title = `Duplicate ${profile.name}`;
+  duplicate.setAttribute('aria-label', duplicate.title);
+  duplicate.addEventListener('click', async () => {
+    const copy = { ...profile, id: crypto.randomUUID(), name: `${profile.name.slice(0, 57)} (copy)` };
+    try { await window.nodebox.copyProfilePassword(profile.id, copy.id); }
+    catch (error) { showToast(`Could not duplicate profile: ${error.message}`); return; }
+    profiles.push(copy);
+    saveProfiles();
+    renderProfiles();
+  });
   const remove = document.createElement('button');
   remove.className = 'profile-action delete';
   remove.type = 'button';
@@ -413,27 +431,91 @@ function createProfileItem(profile, depth = 0) {
     await window.nodebox.deleteProfilePassword(profile.id).catch(() => {});
     renderProfiles();
   });
-  actions.append(edit, remove);
+  actions.append(edit, duplicate, remove);
   row.append(connect, actions);
   return row;
+}
+
+function makeProfileDraggable(element, kind, id) {
+  element.draggable = true;
+  element.addEventListener('dragstart', (event) => {
+    draggedProfileItem = { kind, id };
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', id);
+    $('profileRootDrop').hidden = false;
+  });
+  element.addEventListener('dragend', () => {
+    draggedProfileItem = null;
+    $('profileRootDrop').hidden = true;
+    document.querySelectorAll('.drop-target').forEach((item) => item.classList.remove('drop-target'));
+  });
+}
+
+function canMoveProfileItem(targetId) {
+  if (!draggedProfileItem) return false;
+  if (draggedProfileItem.kind !== 'folder') return true;
+  let current = targetId;
+  const visited = new Set();
+  while (current && !visited.has(current)) {
+    if (current === draggedProfileItem.id) return false;
+    visited.add(current);
+    current = folders.find((item) => item.id === current)?.parentId || null;
+  }
+  return true;
+}
+
+function enableProfileDrop(element, targetId) {
+  element.addEventListener('dragover', (event) => {
+    if (!canMoveProfileItem(targetId)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'move';
+    element.classList.add('drop-target');
+  });
+  element.addEventListener('dragleave', () => element.classList.remove('drop-target'));
+  element.addEventListener('drop', (event) => {
+    if (!canMoveProfileItem(targetId)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (draggedProfileItem.kind === 'profile') {
+      profiles = profiles.map((item) => item.id === draggedProfileItem.id ? { ...item, folderId: targetId } : item);
+      saveProfiles();
+    } else {
+      folders = folders.map((item) => item.id === draggedProfileItem.id ? { ...item, parentId: targetId } : item);
+      saveFolders();
+    }
+    if (targetId) { collapsedFolderIds.delete(targetId); saveCollapsedFolders(); }
+    draggedProfileItem = null;
+    $('profileRootDrop').hidden = true;
+    renderProfiles();
+  });
 }
 
 function renderProfiles() {
   const list = $('profileList');
   list.replaceChildren();
-  $('profileEmpty').classList.toggle('hidden', profiles.length + folders.length > 0);
-  for (const profile of profiles.filter((item) => !folders.some((folder) => folder.id === item.folderId))) list.append(createProfileItem(profile));
+  const query = $('profileSearch').value.trim().toLocaleLowerCase();
+  const matchingFolders = new Set();
+  const includeAncestors = (id) => { const seen = new Set(); while (id && !seen.has(id)) { seen.add(id); matchingFolders.add(id); id = folders.find((item) => item.id === id)?.parentId || null; } };
+  if (query) {
+    for (const folder of folders) if (folder.name.toLocaleLowerCase().includes(query)) includeAncestors(folder.id);
+    for (const profile of profiles) if (`${profile.name} ${profile.host} ${profile.username}`.toLocaleLowerCase().includes(query)) includeAncestors(profile.folderId);
+  }
+  const matches = (profile) => !query || `${profile.name} ${profile.host} ${profile.username}`.toLocaleLowerCase().includes(query);
+  for (const profile of profiles.filter((item) => !folders.some((folder) => folder.id === item.folderId) && matches(item))) list.append(createProfileItem(profile));
   const appendFolder = (folder, depth = 0, path = new Set()) => {
-    if (path.has(folder.id)) return;
+    if (path.has(folder.id) || (query && !matchingFolders.has(folder.id))) return;
     const nextPath = new Set([...path, folder.id]);
     const row = document.createElement('div');
     row.className = 'folder-item';
+    makeProfileDraggable(row, 'folder', folder.id);
+    enableProfileDrop(row, folder.id);
     row.style.marginLeft = `${depth * 14}px`;
     const label = document.createElement('button');
     label.className = 'folder-label';
     label.type = 'button';
     label.textContent = folder.name;
-    const collapsed = collapsedFolderIds.has(folder.id);
+    const collapsed = !query && collapsedFolderIds.has(folder.id);
     label.title = collapsed ? `Expand ${folder.name}` : `Collapse ${folder.name}`;
     label.setAttribute('aria-expanded', String(!collapsed));
     label.addEventListener('click', () => {
@@ -450,20 +532,29 @@ function renderProfiles() {
     add.textContent = '+';
     add.title = 'New subfolder';
     add.addEventListener('click', () => openFolderForm(folder.id));
+    const rename = document.createElement('button');
+    rename.className = 'folder-action';
+    rename.type = 'button';
+    rename.textContent = '✎';
+    rename.title = `Rename ${folder.name}`;
+    rename.setAttribute('aria-label', rename.title);
+    rename.addEventListener('click', () => openFolderForm(folder.parentId, folder));
     const remove = document.createElement('button');
     remove.className = 'folder-action delete';
     remove.type = 'button';
     remove.textContent = '×';
     remove.title = 'Delete folder';
     remove.addEventListener('click', () => deleteFolder(folder));
-    actions.append(add, remove);
+    actions.append(add, rename, remove);
     row.append(label, actions);
     list.append(row);
     if (collapsed) return;
-    for (const profile of profiles.filter((item) => item.folderId === folder.id)) list.append(createProfileItem(profile, depth + 1));
+    for (const profile of profiles.filter((item) => item.folderId === folder.id && matches(item))) list.append(createProfileItem(profile, depth + 1));
     for (const child of folders.filter((item) => item.parentId === folder.id)) appendFolder(child, depth + 1, nextPath);
   };
   for (const folder of folders.filter((item) => !folders.some((candidate) => candidate.id === item.parentId))) appendFolder(folder);
+  $('profileEmpty').textContent = query ? 'No matching profiles or folders.' : 'No saved profiles or folders yet.';
+  $('profileEmpty').classList.toggle('hidden', list.childElementCount > 0);
 }
 
 async function openProfileForm(profile = null) {
@@ -476,6 +567,11 @@ async function openProfileForm(profile = null) {
   $('profilePort').value = String(profile?.port || $('port').value || 22);
   $('profileUsername').value = profile?.username || $('username').value.trim();
   $('profileAuthType').value = profile?.authType || $('authType').value;
+  const loginSelect = $('profileSavedLogin');
+  loginSelect.replaceChildren(new Option('Use profile credentials', ''));
+  for (const login of savedLogins) loginSelect.add(new Option(`${login.name} (${login.username})`, login.id));
+  if (profile?.savedLoginId && !savedLogins.some((login) => login.id === profile.savedLoginId)) loginSelect.add(new Option('Saved login unavailable', profile.savedLoginId));
+  loginSelect.value = profile?.savedLoginId || '';
   populateFolderSelect($('profileFolder'), profile?.folderId || selectedFolderId);
   $('profilePassword').value = '';
   $('saveProfilePassword').checked = editingProfileHasPassword;
@@ -501,8 +597,11 @@ function closeProfileForm() {
   $('saveProfile').textContent = 'Save';
 }
 
-function openFolderForm(parentId = null) {
-  $('folderName').value = '';
+function openFolderForm(parentId = null, folder = null) {
+  editingFolderId = folder?.id || null;
+  $('folderName').value = folder?.name || '';
+  $('folderParent').parentElement.classList.toggle('hidden', Boolean(folder));
+  $('saveFolder').textContent = folder ? 'Save name' : 'Create folder';
   populateFolderSelect($('folderParent'), parentId);
   $('folderForm').classList.remove('hidden');
   $('profileForm').classList.add('hidden');
@@ -510,6 +609,9 @@ function openFolderForm(parentId = null) {
 }
 
 function closeFolderForm() {
+  editingFolderId = null;
+  $('folderParent').parentElement.classList.remove('hidden');
+  $('saveFolder').textContent = 'Create folder';
   $('folderForm').classList.add('hidden');
   $('folderName').value = '';
   populateFolderSelect($('folderParent'));
@@ -535,6 +637,17 @@ function deleteFolder(folder) {
 async function connectProfile(profile) {
   $('host').value = profile.host;
   $('port').value = String(profile.port);
+  if (profile.savedLoginId) {
+    const login = savedLogins.find((item) => item.id === profile.savedLoginId);
+    const password = login ? await window.nodebox.getSavedLoginPassword(login.id).catch(() => null) : null;
+    if (!login || !password) { showToast('Saved login is unavailable. Edit the profile and select another login.'); return; }
+    $('username').value = login.username;
+    $('password').value = password;
+    $('authType').value = 'password';
+    updateAuthForm();
+    connect(false);
+    return;
+  }
   $('username').value = profile.username;
   $('authType').value = profile.authType;
   updateAuthForm();
@@ -560,10 +673,13 @@ async function connectProfile(profile) {
 }
 
 function updateProfilePasswordForm() {
-  const isPassword = $('profileAuthType').value === 'password';
+  const usesSavedLogin = Boolean($('profileSavedLogin').value);
+  const isPassword = !usesSavedLogin && $('profileAuthType').value === 'password';
+  $('profileAuthType').disabled = usesSavedLogin;
+  $('profileUsernameOption').classList.toggle('hidden', usesSavedLogin);
   $('profilePasswordOption').classList.toggle('hidden', !isPassword);
   $('saveProfilePasswordOption').classList.toggle('hidden', !isPassword);
-  if (!isPassword) $('saveProfilePassword').checked = false;
+  if (!isPassword && !usesSavedLogin) $('saveProfilePassword').checked = false;
 }
 
 function renderCommandManager() {
@@ -1085,6 +1201,8 @@ $('saveSavedLogin').addEventListener('click', async () => {
   closeSavedLoginForm();
 });
 $('addProfile').addEventListener('click', () => { selectedFolderId = null; void openProfileForm(); });
+$('profileSearch').addEventListener('input', renderProfiles);
+enableProfileDrop($('profileRootDrop'), null);
 $('cancelProfile').addEventListener('click', closeProfileForm);
 $('addFolder').addEventListener('click', () => openFolderForm());
 $('cancelFolder').addEventListener('click', closeFolderForm);
@@ -1092,6 +1210,13 @@ $('saveFolder').addEventListener('click', () => {
   const name = $('folderName').value.trim();
   const parentId = $('folderParent').value || null;
   if (!name) { $('folderName').focus(); showToast('Enter a folder name.'); return; }
+  if (editingFolderId) {
+    folders = folders.map((folder) => folder.id === editingFolderId ? { ...folder, name } : folder);
+    saveFolders();
+    closeFolderForm();
+    renderProfiles();
+    return;
+  }
   if (parentId && !folders.some((folder) => folder.id === parentId)) { showToast('Choose a valid parent folder.'); return; }
   folders.push({ id: crypto.randomUUID(), name, parentId });
   saveFolders();
@@ -1099,12 +1224,15 @@ $('saveFolder').addEventListener('click', () => {
   renderProfiles();
 });
 $('profileAuthType').addEventListener('change', updateProfilePasswordForm);
+$('profileSavedLogin').addEventListener('change', updateProfilePasswordForm);
 $('saveProfile').addEventListener('click', async () => {
   const name = $('profileName').value.trim();
   const host = $('profileHost').value.trim();
   const port = Number($('profilePort').value || 22);
   const username = $('profileUsername').value.trim();
   const authType = $('profileAuthType').value;
+  const savedLoginId = $('profileSavedLogin').value || null;
+  if (savedLoginId && !savedLogins.some((login) => login.id === savedLoginId)) { showToast('Choose an available saved login.'); return; }
   if (!name || !host) { showToast('Enter a profile name and host.'); return; }
   if (!Number.isInteger(port) || port < 1 || port > 65535) { $('profilePort').focus(); showToast('Enter a valid port from 1 to 65535.'); return; }
   const profileId = editingProfileId || crypto.randomUUID();
@@ -1112,7 +1240,9 @@ $('saveProfile').addEventListener('click', async () => {
   const shouldStorePassword = safeAuthType === 'password' && $('saveProfilePassword').checked;
   const enteredPassword = $('profilePassword').value;
   try {
-    if (safeAuthType !== 'password' || !shouldStorePassword) {
+    if (savedLoginId) {
+      // Retain any existing profile password if the login source is changed later.
+    } else if (safeAuthType !== 'password' || !shouldStorePassword) {
       await window.nodebox.deleteProfilePassword(profileId);
     } else if (enteredPassword) {
       await window.nodebox.saveProfilePassword(profileId, enteredPassword);
@@ -1126,7 +1256,7 @@ $('saveProfile').addEventListener('click', async () => {
     return;
   }
   const folderId = $('profileFolder').value || null;
-  const profile = { id: profileId, name, host, port, username, authType: safeAuthType, folderId };
+  const profile = { id: profileId, name, host, port, username, authType: safeAuthType, folderId, savedLoginId };
   if (editingProfileId) profiles = profiles.map((item) => item.id === editingProfileId ? profile : item);
   else profiles.push(profile);
   saveProfiles();
