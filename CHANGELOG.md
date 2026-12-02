@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.7](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.7) — 2026-12-02
+
+### Changed
+
+- Give the Split View session picker a compact rounded outline and clearer hover and keyboard focus states.
+
+- Select targets using the “Include in Send to All” checkbox in the terminal footer in both single and split views.
+
+### Added
+
+- Right-click a session tab to restart it in place, duplicate its connection, save it as a profile, or close it.
+
+- Search the active terminal's scrollback with Ctrl+F, highlighted matches, a result count and previous/next navigation.
+- Choose split layouts from visual previews, including side-by-side and stacked terminals. Select or swap sessions from the footer of each pane. Switching to another tab preserves the layout for when you return.
+
 ## [0.1.6](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.6) — 2026-12-02
 
 ### Changed

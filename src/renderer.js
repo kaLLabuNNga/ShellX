@@ -1,5 +1,6 @@
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { SearchAddon } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
 import './styles.css';
 import { createCiscoHighlighter } from './cisco-highlighting.mjs';
@@ -34,6 +35,9 @@ let editingProfileHasPassword = false;
 let terminalFitFrame = null;
 let connectionInProgress = false;
 let splitSessionCount = 1;
+let paneSlots = [];
+let stackedSplit = false;
+let findSession = null;
 let sendToAll = false;
 const sendTargetIds = new Set();
 let railLabelsVisible = false;
@@ -214,21 +218,6 @@ function renderSessionManager() {
     session.tab.querySelector('.tab-reconnect').classList.toggle('hidden', !['error', 'closed'].includes(session.status) || Boolean(session.reconnecting));
     const row = document.createElement('div');
     row.className = `manager-session${session.id === activeSessionId ? ' active' : ''}`;
-    if (sendToAll) {
-      const target = document.createElement('input');
-      target.type = 'checkbox';
-      target.className = 'send-target-checkbox';
-      target.checked = sendTargetIds.has(session.id);
-      target.disabled = session.status !== 'connected' || Boolean(session.authPrompt);
-      target.setAttribute('aria-label', `Include ${session.username ? `${session.username}@` : ''}${session.host}:${session.port} in Send to All`);
-      target.title = 'Include in Send to All';
-      target.addEventListener('change', () => {
-        if (target.checked) sendTargetIds.add(session.id);
-        else sendTargetIds.delete(session.id);
-        updateSendToAllButton();
-      });
-      row.append(target);
-    }
     const select = document.createElement('button');
     select.className = 'manager-session-select';
     select.type = 'button';
@@ -717,6 +706,7 @@ function renderProfiles() {
 }
 
 async function openProfileForm(profile = null, sourceSession = null) {
+  document.body.append($('profileDialog'));
   editingProfileId = profile?.id || null;
   editingProfileHasPassword = profile?.authType === 'password'
     ? Boolean(await window.nodebox.getProfilePassword(profile.id).catch(() => null))
@@ -1034,20 +1024,166 @@ function closeCommandForm() {
 
 function activeSession() { return sessions.get(activeSessionId); }
 
+function closeFind(restoreFocus = true) {
+  const session = findSession;
+  findSession = null;
+  session?.search.clearDecorations();
+  $('terminalFind').classList.add('hidden');
+  if (restoreFocus) session?.terminal.focus();
+  scheduleActiveTerminalFit();
+}
+
+function findMatch(backwards = false, incremental = false) {
+  if (!findSession) return;
+  const term = $('findTerm').value;
+  if (!term) {
+    findSession.search.clearDecorations();
+    $('findCount').textContent = '';
+    return;
+  }
+  const options = { incremental, decorations: {
+    matchBackground: '#67582f', matchOverviewRuler: '#e8c568',
+    activeMatchBackground: '#855419', activeMatchColorOverviewRuler: '#ffa638'
+  } };
+  const found = backwards ? findSession.search.findPrevious(term, options) : findSession.search.findNext(term, options);
+  if (!found) $('findCount').textContent = '0 matches';
+}
+
+document.addEventListener('keydown', event => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'f' || !activeSession()) return;
+  if (document.querySelector('[role="dialog"]:not(.hidden)')?.getClientRects().length) return;
+  event.preventDefault();
+  event.stopPropagation();
+  findSession = activeSession();
+  $('terminalFind').classList.remove('hidden');
+  $('findTerm').focus();
+  $('findTerm').select();
+  findMatch(false, true);
+  scheduleActiveTerminalFit();
+}, true);
+$('findTerm').addEventListener('input', () => findMatch(false, true));
+$('terminalFind').addEventListener('keydown', event => {
+  if (event.key === 'Escape') { event.preventDefault(); closeFind(); }
+  if (event.key === 'Enter' && event.target === $('findTerm')) { event.preventDefault(); findMatch(event.shiftKey); }
+});
+$('findClose').onclick = () => closeFind();
+$('findNext').onclick = () => findMatch();
+$('findPrevious').onclick = () => findMatch(true);
+
 function visibleSessions() {
   const active = activeSession();
   if (!active) return [];
-  return [active, ...[...sessions.values()].filter((session) => session.id !== active.id)].slice(0, splitSessionCount);
+  if (splitSessionCount === 1) return [active];
+  // Fill vacancies in place so closing one session preserves the other positions.
+  const remaining = [...sessions.keys()].filter(id => !paneSlots.includes(id));
+  paneSlots = Array.from({ length: splitSessionCount }, (_, index) =>
+    sessions.has(paneSlots[index]) ? paneSlots[index] : remaining.shift());
+  if (!paneSlots.includes(active.id)) return [active];
+  return paneSlots.filter(Boolean).map(id => sessions.get(id));
 }
 
 function renderTerminalLayout() {
   const visible = visibleSessions();
   const terminalArea = $('terminals');
-  terminalArea.classList.toggle('split-view', visible.length > 1);
-  for (let count = 2; count <= 8; count += 1) terminalArea.classList.toggle(`split-count-${count}`, visible.length === count);
   const visibleIds = new Set(visible.map((session) => session.id));
-  for (const [id, session] of sessions) session.pane.classList.toggle('active', visibleIds.has(id));
+  for (const [id, session] of sessions) {
+    session.pane.classList.toggle('active', visibleIds.has(id));
+    session.pane.style.order = String(paneSlots.indexOf(id));
+  }
+  terminalArea.querySelectorAll('.empty-slot').forEach(element => element.remove());
+  const split = splitSessionCount > 1 && paneSlots.includes(activeSessionId);
+  terminalArea.classList.toggle('split-view', split);
+  terminalArea.classList.toggle('stacked', stackedSplit);
+  for (let count = 2; count <= 8; count++) terminalArea.classList.toggle('split-count-' + count, split && count === splitSessionCount);
+  for (const session of sessions.values()) session.pane.querySelector('.pane-footer')?.remove();
+  terminalArea.classList.toggle('broadcasting', sendToAll);
+  if (!split && (!sendToAll || !activeSessionId)) return;
+  const slots = split ? paneSlots : [activeSessionId];
+  slots.forEach((current, index) => {
+    let pane = sessions.get(current)?.pane;
+    if (!pane) {
+      pane = document.createElement('div');
+      pane.className = 'terminal-pane active empty-slot';
+      pane.style.order = index;
+      terminalArea.append(pane);
+    }
+    const footer = document.createElement('div');
+    footer.className = 'pane-footer';
+    const entries = [...sessions.values()];
+    const name = session => (entries.indexOf(session) + 1) + ' · ' + session.host;
+    pane.append(footer);
+    for (const type of ['mousedown', 'mouseup', 'contextmenu']) footer.addEventListener(type, event => event.stopPropagation());
+    const session = sessions.get(current);
+    if (sendToAll && session) {
+      const target = document.createElement('input');
+      target.type = 'checkbox';
+      target.className = 'send-target-checkbox';
+      target.dataset.sessionId = current;
+      target.checked = sendTargetIds.has(current);
+      target.disabled = session.status !== 'connected' || Boolean(session.authPrompt);
+      target.title = 'Include ' + name(session) + ' in Send to All';
+      target.setAttribute('aria-label', target.title);
+      target.onchange = () => {
+        if (target.checked) sendTargetIds.add(current);
+        else sendTargetIds.delete(current);
+        updateSendToAllButton();
+      };
+      const label = document.createElement('label');
+      label.className = 'send-target-label';
+      label.append(target, 'Include in Send to All');
+      footer.append(label);
+    }
+    if (!split) {
+      const caption = document.createElement('span');
+      caption.textContent = name(session);
+      footer.append(caption);
+      return;
+    }
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.textContent = current ? name(sessions.get(current)) + ' ▾' : 'Choose session ▾';
+    trigger.setAttribute('aria-label', 'Choose session for pane ' + (index + 1));
+    trigger.setAttribute('aria-expanded', 'false');
+    footer.append(trigger);
+    trigger.onclick = () => {
+      const wasOpen = footer.querySelector('.pane-options');
+      closePaneOptions();
+      if (wasOpen) return;
+      const menu = document.createElement('div');
+      menu.className = 'pane-options';
+      for (const session of entries) {
+        const option = document.createElement('button');
+        option.textContent = (session.id === current ? '✓ ' : '') + name(session);
+        option.onclick = () => {
+          const previous = paneSlots.indexOf(session.id);
+          if (previous >= 0) paneSlots[previous] = current;
+          paneSlots[index] = session.id;
+          selectSession(session.id);
+        };
+        menu.append(option);
+      }
+      trigger.setAttribute('aria-expanded', 'true');
+      footer.append(menu);
+      menu.querySelector('button')?.focus();
+    };
+  });
 }
+
+function closePaneOptions() {
+  for (const menu of document.querySelectorAll('.pane-options')) {
+    menu.previousElementSibling.setAttribute('aria-expanded', 'false');
+    menu.remove();
+  }
+}
+document.addEventListener('pointerdown', event => {
+  if (!event.target.closest('.pane-footer')) closePaneOptions();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && event.target.closest('.pane-options')) {
+    event.target.closest('.pane-footer').querySelector('button').focus();
+    closePaneOptions();
+  }
+});
 
 function fitVisibleTerminals() {
   const visible = visibleSessions();
@@ -1073,11 +1209,14 @@ function updateSplitViewButton() {
   button.classList.toggle('active', splitSessionCount > 1);
   button.title = label;
   button.setAttribute('aria-label', label);
-  document.querySelectorAll('[data-split-count]').forEach((item) => item.classList.toggle('active', Number(item.dataset.splitCount) === splitSessionCount));
+  document.querySelectorAll('[data-split-count]').forEach((item) => item.classList.toggle('active', Number(item.dataset.splitCount) === splitSessionCount && Boolean(item.dataset.stacked) === stackedSplit));
 }
 
 function setSplitSessionCount(count) {
+  const previous = splitSessionCount;
   splitSessionCount = Math.max(1, Math.min(8, Number(count) || 1));
+  paneSlots = paneSlots.slice(0, splitSessionCount);
+  if (activeSessionId && (previous === 1 || !paneSlots.includes(activeSessionId))) paneSlots[0] = activeSessionId;
   $('splitMenu').classList.add('hidden');
   $('splitView').setAttribute('aria-expanded', 'false');
   updateSplitViewButton();
@@ -1087,6 +1226,11 @@ function setSplitSessionCount(count) {
 
 function updateSendToAllButton() {
   const button = $('sendToAll');
+  for (const target of document.querySelectorAll('.send-target-checkbox')) {
+    const session = sessions.get(target.dataset.sessionId);
+    target.disabled = session?.status !== 'connected' || Boolean(session.authPrompt);
+    target.checked = !target.disabled && sendTargetIds.has(target.dataset.sessionId);
+  }
   const count = selectedConnectedSessions().length;
   const label = sendToAll ? `Send to All: On · ${count} selected` : 'Send to All: Off';
   button.classList.toggle('active', sendToAll);
@@ -1131,6 +1275,7 @@ function setLoggingState(session, active, filePath = null) {
 function selectSession(sessionId) {
   const session = sessions.get(sessionId);
   if (!session) return;
+  if (findSession && findSession !== session) closeFind(false);
   activeSessionId = sessionId;
   for (const [id, item] of sessions) {
     item.tab.classList.toggle('active', id === sessionId);
@@ -1152,6 +1297,7 @@ function selectSession(sessionId) {
 function removeSession(sessionId, disconnect = true) {
   const session = sessions.get(sessionId);
   if (!session) return;
+  if (findSession === session) closeFind(false);
   session.reconnectCancelled = true;
   clearTimeout(session.reconnectTimer);
   if (disconnect) window.nodebox.disconnect(sessionId);
@@ -1165,9 +1311,10 @@ function removeSession(sessionId, disconnect = true) {
   updateCloseAllButton();
   if (activeSessionId === sessionId) {
     activeSessionId = null;
-    const next = sessions.keys().next().value;
+    const next = paneSlots.find(id => sessions.has(id)) || sessions.keys().next().value;
     if (next) selectSession(next);
     else {
+      renderTerminalLayout();
       $('welcome').classList.remove('hidden');
       $('logging').disabled = true;
       updateLoggingButton(false);
@@ -1181,6 +1328,12 @@ function createSessionTab({ id, host, port, username, protocol }) {
   const tab = document.createElement('button');
   tab.className = 'tab';
   tab.type = 'button';
+  tab.addEventListener('mousedown', event => { if (event.button === 2) event.preventDefault(); });
+  tab.addEventListener('contextmenu', event => {
+    event.preventDefault();
+    const target = sessions.get(id);
+    if (target) window.nodebox.openTabMenu(id, !target.reconnecting && ['connected', 'error', 'closed'].includes(target.status));
+  });
   tab.innerHTML = `<span class="tab-state"></span><span class="tab-label"></span><span class="tab-reconnect hidden" role="button" tabindex="0" title="Reconnect session (R when tab is focused)" aria-label="Reconnect session">↻</span><span class="tab-close" aria-label="Close session">×</span>`;
   tab.querySelector('.tab-label').textContent = host;
   tab.addEventListener('click', (event) => {
@@ -1216,7 +1369,15 @@ function createSessionTab({ id, host, port, username, protocol }) {
   });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
-  terminal.open(pane);
+  const search = new SearchAddon();
+  terminal.loadAddon(search);
+  search.onDidChangeResults(({ resultIndex, resultCount }) => {
+    if (findSession?.id === id) $('findCount').textContent = resultIndex < 0 ? String(resultCount) : (resultIndex + 1) + ' / ' + resultCount;
+  });
+  const screen = document.createElement('div');
+  screen.className = 'pane-screen';
+  pane.append(screen);
+  terminal.open(screen);
   const ciscoHighlighter = createCiscoHighlighter(terminal, ciscoHighlightingEnabled);
   terminal.attachCustomKeyEventHandler((event) => {
     const current = sessions.get(id);
@@ -1271,6 +1432,7 @@ function createSessionTab({ id, host, port, username, protocol }) {
 
   const session = { id, host, port, username, protocol, tab, pane, terminal, fit, ciscoHighlighter, status: 'connecting', statusText: `Connecting to ${host}…`, logging: false, logPath: null };
   sessions.set(id, session);
+  session.search = search;
   renderSessionManager();
   updateCloseAllButton();
   selectSession(id);
@@ -1426,9 +1588,32 @@ function scheduleReconnect(session, attempt = 1) {
   }, delay);
 }
 
-async function reconnectSession(sessionId) {
+async function duplicateSession(source) {
+  const request = source.connectionRequest;
+  if (!request) return;
+  const id = crypto.randomUUID();
+  const copy = createSessionTab({ id, host: source.host, port: source.port, protocol: source.protocol, username: source.username });
+  copy.connectionRequest = { ...request, sessionId: id };
+  copy.savedLoginId = source.savedLoginId;
+  try {
+    copy.fit.fit();
+    await connectSessionTransport(copy, { ...copy.connectionRequest, cols: copy.terminal.cols, rows: copy.terminal.rows });
+  } catch (error) {
+    if (!sessions.has(id)) return;
+    copy.status = 'error';
+    copy.statusText = error.message;
+    copy.tab.querySelector('.tab-state').classList.add('error');
+    copy.terminal.writeln('Connection failed: ' + error.message);
+    showRestartHint(copy);
+    renderSessionManager();
+    if (activeSessionId === id) setStatus(copy.statusText, 'error');
+  }
+}
+
+async function reconnectSession(sessionId, allowConnected = false) {
   const session = sessions.get(sessionId);
-  if (!session || session.reconnecting || !['error', 'closed'].includes(session.status) || !session.connectionRequest) return;
+  if (!session || session.reconnecting || !(['error', 'closed'].includes(session.status) || (allowConnected && session.status === 'connected')) || !session.connectionRequest) return;
+  const disconnectFirst = session.status === 'connected';
   session.reconnecting = true;
   session.reconnectCancelled = false;
   session.authPrompt = null;
@@ -1438,6 +1623,11 @@ async function reconnectSession(sessionId) {
   selectSession(sessionId);
   session.terminal.writeln(`\r\n\x1b[33m${session.statusText}\x1b[0m`);
   try {
+    if (disconnectFirst) {
+      await window.nodebox.disconnect(sessionId);
+      if (!sessions.has(sessionId)) return;
+      if (session.logging) setLoggingState(session, false);
+    }
     await connectSessionTransport(session, { ...session.connectionRequest, cols: session.terminal.cols, rows: session.terminal.rows });
     if (session.reconnectCancelled || !sessions.has(sessionId)) { window.nodebox.disconnect(sessionId); return; }
     session.reconnecting = false;
@@ -1534,6 +1724,8 @@ $('sendToAll').addEventListener('click', () => {
   if (sendToAll) {
     sendToAll = false;
     sendTargetIds.clear();
+    renderTerminalLayout();
+    scheduleActiveTerminalFit();
     updateSendToAllButton();
     renderSessionManager();
     showToast('Send to All is off.');
@@ -1544,6 +1736,8 @@ $('sendToAll').addEventListener('click', () => {
   sendTargetIds.clear();
   for (const session of targets) sendTargetIds.add(session.id);
   sendToAll = true;
+  renderTerminalLayout();
+  scheduleActiveTerminalFit();
   updateSendToAllButton();
   renderSessionManager();
   showToast(`Send to All is on for ${targets.length} session${targets.length === 1 ? '' : 's'}.`);
@@ -1559,7 +1753,18 @@ $('splitView').addEventListener('click', () => {
   $('splitView').setAttribute('aria-expanded', String(open));
 });
 document.querySelectorAll('[data-split-count]').forEach((button) => {
-  button.addEventListener('click', () => setSplitSessionCount(button.dataset.splitCount));
+  const count = Number(button.dataset.splitCount);
+  const preview = document.createElement('span');
+  preview.className = 'layout-preview';
+  preview.setAttribute('aria-hidden', 'true');
+  const cols = button.dataset.stacked || count === 1 ? 1 : count <= 4 ? 2 : count <= 6 ? 3 : 4;
+  preview.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)';
+  for (let i = 0; i < count; i++) preview.append(document.createElement('i'));
+  button.prepend(preview);
+  button.addEventListener('click', () => {
+    stackedSplit = Boolean(button.dataset.stacked);
+    setSplitSessionCount(count);
+  });
 });
 document.addEventListener('click', (event) => {
   if (!event.target.closest('.view-controls')) {
@@ -1808,6 +2013,13 @@ $('logging').addEventListener('click', async () => {
 window.nodebox.onSessionEvent((event) => {
   const session = sessions.get(event.sessionId);
   if (!session) return;
+  if (event.type === 'tab-action') {
+    if (event.action === 'restart') void reconnectSession(session.id, true);
+    if (event.action === 'duplicate') void duplicateSession(session);
+    if (event.action === 'save') void openProfileForm(null, session);
+    if (event.action === 'close') removeSession(session.id);
+    return;
+  }
   if (event.type === 'data') session.terminal.write(event.data);
   if (event.type === 'connected') {
     session.status = 'connected';

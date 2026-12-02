@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, clipboard, safeStorage } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, clipboard, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -211,6 +211,21 @@ ipcMain.handle('saved-logins:delete-password', (event, loginId) => {
   return true;
 });
 
+ipcMain.handle('tab:menu', (event, { sessionId, canRestart }) => {
+  assertLocalSender(event);
+  if (!validSessionId(sessionId)) return;
+  const item = (label, action, enabled = true) => ({
+    label, enabled, click: () => sendSessionEvent(sessionId, 'tab-action', { action })
+  });
+  Menu.buildFromTemplate([
+    item('Restart session', 'restart', canRestart === true),
+    item('Duplicate session', 'duplicate'),
+    item('Save as profile…', 'save'),
+    { type: 'separator' },
+    item('Close session', 'close')
+  ]).popup({ window: mainWindow });
+});
+
 ipcMain.handle('telnet:connect', (event, request) => {
   assertLocalSender(event);
   const { sessionId, host, port, cols, rows, username, password } = request || {};
@@ -224,9 +239,12 @@ ipcMain.handle('telnet:connect', (event, request) => {
   const client = new net.Socket();
   const session = { client, stream: client, protocol: 'telnet', logStream: null, host: host.trim(), port: numericPort, username: '' };
   sessions.set(sessionId, session);
+  const emit = (type, details) => {
+    if (!session.detached) sendSessionEvent(sessionId, type, details);
+  };
   const protocol = new TelnetProtocol((bytes) => { if (!client.destroyed) client.write(bytes); }, (data) => {
     session.logStream?.write(data);
-    sendSessionEvent(sessionId, 'data', { data });
+    emit('data', { data });
     session.telnetLogin?.feed(data);
   }, cols, rows);
   session.telnet = protocol;
@@ -239,7 +257,7 @@ ipcMain.handle('telnet:connect', (event, request) => {
     client.once('connect', () => {
       client.setTimeout(0);
       settled = true;
-      sendSessionEvent(sessionId, 'connected', { host: session.host, port: numericPort, username: '', protocol: 'telnet' });
+      emit('connected', { host: session.host, port: numericPort, username: '', protocol: 'telnet' });
       resolve({ connected: true });
     });
     client.on('data', (data) => protocol.feed(data));
@@ -250,7 +268,7 @@ ipcMain.handle('telnet:connect', (event, request) => {
       session.telnetLogin?.cancel();
       session.logStream?.end();
       if (sessions.get(sessionId) === session) sessions.delete(sessionId);
-      sendSessionEvent(sessionId, 'error', { message: error.message, reconnectable: settled && ['ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'ENETUNREACH', 'EHOSTUNREACH'].includes(error.code) });
+      emit('error', { message: error.message, reconnectable: settled && ['ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'ENETUNREACH', 'EHOSTUNREACH'].includes(error.code) });
       if (!settled) { settled = true; reject(error); }
     });
     client.on('close', () => {
@@ -260,7 +278,7 @@ ipcMain.handle('telnet:connect', (event, request) => {
       protocol.end();
       session.logStream?.end();
       if (sessions.get(sessionId) === session) sessions.delete(sessionId);
-      sendSessionEvent(sessionId, 'closed');
+      emit('closed');
       if (!settled) { settled = true; reject(new Error('Connection closed before it was established.')); }
     });
     client.connect(numericPort, session.host);
@@ -286,6 +304,9 @@ ipcMain.handle('ssh:connect', async (event, request) => {
   const client = new Client();
   const session = { client, stream: null, logStream: null, host: cleanHost, port: numericPort, username: sshUsername };
   sessions.set(sessionId, session);
+  const emit = (type, details) => {
+    if (!session.detached) sendSessionEvent(sessionId, type, details);
+  };
 
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -295,7 +316,7 @@ ipcMain.handle('ssh:connect', async (event, request) => {
       finished = true;
       const message = session.authFailureMessage || error.message || String(error);
       const reconnectable = settled && (['ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'ENETUNREACH', 'EHOSTUNREACH'].includes(error.code) || /keepalive timeout/i.test(message));
-      sendSessionEvent(sessionId, 'error', { message, reconnectable });
+      emit('error', { message, reconnectable });
       session.logStream?.end();
       session.authChallenge = null;
       if (sessions.get(sessionId) === session) sessions.delete(sessionId);
@@ -319,7 +340,7 @@ ipcMain.handle('ssh:connect', async (event, request) => {
         respond,
         promptCount: safePrompts.length
       };
-      sendSessionEvent(sessionId, 'auth-prompt', {
+      emit('auth-prompt', {
         challengeId,
         name: String(name || '').slice(0, 256),
         instructions: String(instructions || '').slice(0, 2048),
@@ -337,22 +358,22 @@ ipcMain.handle('ssh:connect', async (event, request) => {
         stream.on('data', (chunk) => {
           const data = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
           session.logStream?.write(data);
-          sendSessionEvent(sessionId, 'data', { data });
+          emit('data', { data });
         });
         stream.stderr.on('data', (chunk) => {
           const data = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
           session.logStream?.write(data);
-          sendSessionEvent(sessionId, 'data', { data });
+          emit('data', { data });
         });
         stream.on('close', () => {
           if (finished) return;
           finished = true;
           session.logStream?.end();
           if (sessions.get(sessionId) === session) sessions.delete(sessionId);
-          sendSessionEvent(sessionId, 'closed');
+          emit('closed');
           client.end();
         });
-        sendSessionEvent(sessionId, 'connected', { host: cleanHost, port: numericPort, username: session.username || sshUsername });
+        emit('connected', { host: cleanHost, port: numericPort, username: session.username || sshUsername });
         if (!settled) { settled = true; resolve({ connected: true }); }
       });
     });
@@ -363,7 +384,7 @@ ipcMain.handle('ssh:connect', async (event, request) => {
       session.logStream?.end();
       session.authChallenge = null;
       if (sessions.get(sessionId) === session) sessions.delete(sessionId);
-      sendSessionEvent(sessionId, 'closed');
+      emit('closed');
       if (!settled) { settled = true; reject(new Error('Connection closed before authentication completed.')); }
     });
 
@@ -511,6 +532,7 @@ ipcMain.handle('ssh:disconnect', (event, { sessionId }) => {
   const session = sessions.get(sessionId);
   if (!session) return false;
   session.logStream?.end();
+  session.detached = true;
   session.client.end();
   sessions.delete(sessionId);
   return true;

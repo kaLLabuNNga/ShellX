@@ -22,7 +22,8 @@
             <button id="splitView" class="split-button" type="button" aria-expanded="false" title="Split view: 1 session" aria-label="Split view: 1 session"><span class="toolbar-icon" aria-hidden="true">▦</span><span class="toolbar-label">Split View</span></button>
             <div id="splitMenu" class="split-menu hidden" role="menu" aria-label="Split view layout">
               <button type="button" data-split-count="1" role="menuitem">Single view</button>
-              <button type="button" data-split-count="2" role="menuitem">2 sessions</button>
+              <button type="button" data-split-count="2" role="menuitem">Side by side</button>
+              <button type="button" data-split-count="2" data-stacked="true" role="menuitem">Stacked</button>
               <button type="button" data-split-count="3" role="menuitem">3 sessions</button>
               <button type="button" data-split-count="4" role="menuitem">4 sessions</button>
               <button type="button" data-split-count="5" role="menuitem">5 sessions</button>
@@ -157,6 +158,13 @@
 
         <main class="main-area">
           <nav class="tabs" aria-label="Open sessions"><div id="tabList" class="tab-list"></div></nav>
+          <div id="terminalFind" class="terminal-find hidden" role="search">
+            <input id="findTerm" type="text" aria-label="Find in session" placeholder="Find in session" />
+            <output id="findCount" aria-live="polite"></output>
+            <button id="findPrevious" aria-label="Previous match">↑</button>
+            <button id="findNext" aria-label="Next match">↓</button>
+            <button id="findClose" aria-label="Close search">×</button>
+          </div>
           <section id="terminals" class="terminals" aria-label="Terminal"></section>
           <section id="welcome" class="welcome">
             <div class="welcome-icon">⌘</div>
