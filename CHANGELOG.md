@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.4
+## [0.1.4](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.4) — 2026-12-02
 
 ### Added
 
@@ -15,6 +15,37 @@
 
 Telnet sends credentials and terminal traffic in clear text. Use SSH where possible. Saved Telnet logins are attempted once when standard prompts are detected; other prompts require manual entry.
 
-## 0.1.3 and earlier
+## [0.1.3](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.3) — 2026-12-02
 
-See the [GitHub releases](https://github.com/kaLLabuNNga/nodebox/releases) for previous release notes.
+Windows preview.
+
+- Resize the Session and Command Manager panel and retain its width after restarting Nodebox.
+- Search and organize commands in folders; reorder commands and folders using drag and drop.
+- Reorder session folders and profiles using drag and drop.
+- Edit profiles and commands in dedicated dialogs.
+- Improve the manager scrollbar and scroll to the latest terminal output when Enter is pressed.
+
+## [0.1.2](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.2) — 2026-12-02
+
+Windows preview.
+
+- Improve the terminal scrollbar and session labels.
+- Disable SSH keepalive requests for compatibility with long-running operations on network devices. Lost connections may take longer to detect.
+- Continue to provide saved session profiles, session reconnect, Split View and Send to All.
+
+## [0.1.1 SSH Keepalive Test](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.1-no-keepalive-test) — 2026-12-02
+
+Separate Windows test build for diagnosing SSH timeouts during FTP copies on Cisco switches. It disables SSH keepalive; lost connections may take longer to detect. This was not a regular release. The tag points to the 0.1.1 source, while the test binary changes the keepalive interval.
+
+## [0.1.1](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.1) — 2026-12-02
+
+Windows preview.
+
+- Reconnect failed sessions in the same tab, including with the R shortcut.
+- Save active sessions as profiles.
+- Send terminal input and Command Manager commands to selected sessions.
+- Add SSH keepalive and controlled reconnect on network errors. Keepalive was later disabled in 0.1.2 for device compatibility.
+
+## [0.1.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.0) — 2026-12-02
+
+First Windows preview with SSH sessions, saved profiles and logins, Split View, Send to All and session logging.
