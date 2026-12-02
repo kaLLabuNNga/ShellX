@@ -1,6 +1,6 @@
 # Nodebox
 
-Nodebox is a Windows-first SSH terminal client, with macOS and Linux planned later.
+Nodebox is a Windows-first SSH terminal client designed for working with network devices. It brings sessions, saved commands and multi-session workflows together in one workspace.
 
 ## Download Nodebox for Windows
 
@@ -11,7 +11,7 @@ Nodebox is a Windows-first SSH terminal client, with macOS and Linux planned lat
 
 This is an unsigned preview release. Windows may show a security warning. No Node.js installation is needed to run the downloaded app. For release notes and other versions, see [Releases](https://github.com/kaLLabuNNga/nodebox/releases).
 
-## First working milestone
+## Features
 
 - Connect to SSH servers with an SSH agent, password, private key, or interactive login prompts.
 - Leave the user name blank and enter it in the terminal when the server asks for it.
@@ -29,22 +29,23 @@ This is an unsigned preview release. Windows may show a security warning. No Nod
 - Confirm and remember SSH server fingerprints before connecting.
 - Save a raw terminal session log to a file.
 - Optionally save a profile password in Windows' encrypted credential storage; private key contents are never saved.
+- Store multiple saved logins and select a default login.
+- Automatically copy terminal selections and paste using the right mouse button.
 
-## Develop on Windows
+## Status and roadmap
 
-1. Install the current Node.js LTS release from [nodejs.org](https://nodejs.org/).
-2. Open PowerShell in this folder.
-3. Run `npm install` once.
-4. Run `npm run dev` to open Nodebox.
-
-To build the unpacked Windows app, run `npm run package:win`. Start `release-portable/win-unpacked/Nodebox.exe`.
-
-Session log files contain the raw terminal output, including ANSI control sequences. They may include sensitive information shown by the remote server. Choose where to save each log and stop logging when it is no longer needed.
-
-## Current scope
-
-This first milestone is intentionally SSH-only and implements terminal tabs, split view for up to eight sessions, Send to All, saved session profiles, session and command managers, and session logging. Command shortcuts are planned for a later step.
+Nodebox is an early preview and currently supports **SSH on Windows**. Serial and Telnet connections, as well as macOS and Linux support, are planned but not yet available. Features and behavior may change between preview releases.
 
 SSH authentication depends on the target device. **Prompt on connection** asks for a user name in the terminal after the encrypted SSH handshake, before authentication begins. It then displays a password prompt or server-provided keyboard-interactive prompts as needed. Some servers cannot accept a blank user name at all; enter it in **Connection options** for those devices. Standard SSH servers still authenticate the user before opening a shell, while some appliances also show their own login prompts inside the shell.
 
 SSH-level keepalive requests are disabled for compatibility with devices that do not respond during long-running operations. A lost connection may therefore take longer to detect.
+
+## Security and privacy
+
+Profiles, commands, preferences and remembered SSH server fingerprints are stored locally on the computer. Saved passwords are encrypted using Windows protection. Session logs contain raw terminal output and may include sensitive information; choose their storage location accordingly.
+
+When connecting to a new device, verify its fingerprint through a trusted channel before choosing **Trust and remember**. Nodebox warns if a remembered key changes.
+
+## Feedback and issues
+
+Found a problem or have an idea? [Open an issue](https://github.com/kaLLabuNNga/nodebox/issues). Please include your Nodebox version, Windows version, device model and software version where relevant, and steps to reproduce the issue. Remove passwords, IP addresses, hostnames and other sensitive information from screenshots and logs before sharing them.
