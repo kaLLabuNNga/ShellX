@@ -4,7 +4,7 @@ Nodebox is a Windows-first SSH terminal client, with macOS and Linux planned lat
 
 ## Download Nodebox for Windows
 
-**[Download Nodebox v0.1.1 (Windows 64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.1.1/Nodebox-0.1.1-windows-x64.zip)**
+**[Download Nodebox v0.1.2 (Windows 64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.1.2/Nodebox-0.1.2-windows-x64.zip)**
 
 1. Download the ZIP and extract it completely.
 2. Open the extracted folder and start `Nodebox.exe`.
@@ -17,9 +17,11 @@ This is an unsigned preview release. Windows may show a security warning. No Nod
 - Leave the user name blank and enter it in the terminal when the server asks for it.
 - Use an interactive terminal in separate session tabs.
 - Show up to eight open sessions in Split View and resize each terminal to its pane.
-- Use Send to All to broadcast terminal input to connected sessions.
+- Use Send to All to broadcast terminal input and Command Manager commands to selected connected sessions.
 - Switch between active sessions in the left Session Manager.
 - Save SSH connection profiles in the Session Manager and organize them in collapsible nested folders.
+- Search, duplicate and move saved profiles, and save connected sessions as profiles.
+- Reconnect a disconnected session in the same tab using the reconnect button or the R key.
 - Customize whether the left navigation and top toolbar show icons only or icons with labels in Settings.
 - Save reusable command snippets in the Command Manager.
 - Confirm and remember SSH server fingerprints before connecting.
@@ -42,3 +44,5 @@ Session log files contain the raw terminal output, including ANSI control sequen
 This first milestone is intentionally SSH-only and implements terminal tabs, split view for up to eight sessions, Send to All, saved session profiles, session and command managers, and session logging. Command shortcuts are planned for a later step.
 
 SSH authentication depends on the target device. **Prompt on connection** asks for a user name in the terminal after the encrypted SSH handshake, before authentication begins. It then displays a password prompt or server-provided keyboard-interactive prompts as needed. Some servers cannot accept a blank user name at all; enter it in **Connection options** for those devices. Standard SSH servers still authenticate the user before opening a shell, while some appliances also show their own login prompts inside the shell.
+
+SSH-level keepalive requests are disabled for compatibility with devices that do not respond during long-running operations. A lost connection may therefore take longer to detect.

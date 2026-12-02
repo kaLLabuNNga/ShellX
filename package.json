@@ -1,6 +1,6 @@
 {
   "name": "nodebox",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "author": "Nodebox",
   "description": "A Windows-first SSH terminal client with session logging.",
