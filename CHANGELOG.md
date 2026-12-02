@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.5](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.5) — 2026-12-02
+
+### Added
+
+- Add an optional Cisco CLI highlight for common status, warning and error messages in terminal output.
+- Add project instructions requiring the changelog to be updated with each change.
+- Document the `update` chat command for synchronizing GitHub and publishing a release.
+
+### Changed
+
+- Store local release builds in versioned directories under `releases/` and exclude them from Git.
+- Update the Windows download link for version 0.1.5.
+
 ## [0.1.4](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.4) — 2026-12-02
 
 ### Added

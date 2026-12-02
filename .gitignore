@@ -6,6 +6,7 @@ node_modules/
 work/
 dist/
 release/
+releases/
 release-portable/
 release-portable-update/
 release-portable-*/

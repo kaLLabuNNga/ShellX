@@ -1,0 +1,12 @@
+# Project instructions
+
+## Changelog
+
+- Update `CHANGELOG.md` in the same change whenever any project file is added, modified, or removed. Summarize related edits together and describe the actual result accurately.
+- Write entries in English. Put changes that have not been released under `## Unreleased` at the top, grouped under `### Added`, `### Changed`, `### Fixed`, or `### Removed` as appropriate.
+- Include relevant development, build, and documentation changes as well as user-facing changes. Avoid duplicate entries and do not claim changes were tested or released when they were not.
+- Keep previous release sections intact. When preparing a release, move the applicable unreleased entries into a section for that version and date; do not create or publish a release unless requested.
+
+## Update command
+
+When the user sends a message consisting only of `update` (case-insensitive), treat it as a request to synchronize this repository with GitHub and publish the current version as a GitHub release. Follow the changelog instructions above, inspect the local and remote state, choose an appropriate new version if needed, build and test the release, commit and push the intended changes, and upload the release and its Windows download. Verify the result and report any blockers. Preserve unrelated work and do not overwrite existing release assets.

@@ -1,6 +1,6 @@
 {
   "name": "nodebox",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "author": "Nodebox",
   "description": "A Windows-first SSH and Telnet terminal client with session logging.",
@@ -29,7 +29,7 @@
     "appId": "com.nodebox.terminal",
     "productName": "Nodebox",
     "npmRebuild": false,
-    "directories": { "output": "release-portable" },
+    "directories": { "output": "releases/v${version}" },
     "files": ["dist/**/*", "electron/**/*", "package.json"],
     "win": { "target": "nsis" },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }

@@ -2,6 +2,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import './styles.css';
+import { createCiscoHighlighter } from './cisco-highlighting.mjs';
 
 const $ = (id) => document.getElementById(id);
 const sessions = new Map();
@@ -37,6 +38,8 @@ let sendToAll = false;
 const sendTargetIds = new Set();
 let railLabelsVisible = false;
 let toolbarLabelsVisible = false;
+let ciscoHighlightingEnabled = localStorage.getItem('nodebox.cisco-highlighting') === 'true';
+$('ciscoHighlighting').checked = ciscoHighlightingEnabled;
 
 // Keep credentials from a previous renderer session out of the next launch.
 $('host').value = '';
@@ -1152,6 +1155,7 @@ function removeSession(sessionId, disconnect = true) {
   session.reconnectCancelled = true;
   clearTimeout(session.reconnectTimer);
   if (disconnect) window.nodebox.disconnect(sessionId);
+  session.ciscoHighlighter.dispose();
   session.terminal.dispose();
   session.tab.remove();
   session.pane.remove();
@@ -1201,6 +1205,7 @@ function createSessionTab({ id, host, port, username, protocol }) {
   $('terminals').append(pane);
 
   const terminal = new Terminal({
+    allowProposedApi: true,
     cursorBlink: true,
     convertEol: false,
     fontFamily: 'Cascadia Code, Consolas, monospace',
@@ -1212,6 +1217,7 @@ function createSessionTab({ id, host, port, username, protocol }) {
   const fit = new FitAddon();
   terminal.loadAddon(fit);
   terminal.open(pane);
+  const ciscoHighlighter = createCiscoHighlighter(terminal, ciscoHighlightingEnabled);
   terminal.attachCustomKeyEventHandler((event) => {
     const current = sessions.get(id);
     if (event.type === 'keydown' && event.key === 'Enter' && !event.ctrlKey && !event.altKey && !event.metaKey && current && (current.status === 'connected' || current.authPrompt)) {
@@ -1263,7 +1269,7 @@ function createSessionTab({ id, host, port, username, protocol }) {
     }
   });
 
-  const session = { id, host, port, username, protocol, tab, pane, terminal, fit, status: 'connecting', statusText: `Connecting to ${host}…`, logging: false, logPath: null };
+  const session = { id, host, port, username, protocol, tab, pane, terminal, fit, ciscoHighlighter, status: 'connecting', statusText: `Connecting to ${host}…`, logging: false, logPath: null };
   sessions.set(id, session);
   renderSessionManager();
   updateCloseAllButton();
@@ -1577,6 +1583,11 @@ $('showToolbarLabels').addEventListener('change', () => {
   toolbarLabelsVisible = $('showToolbarLabels').checked;
   localStorage.setItem('nodebox.toolbar-labels', String(toolbarLabelsVisible));
   updateToolbarLabels();
+});
+$('ciscoHighlighting').addEventListener('change', () => {
+  ciscoHighlightingEnabled = $('ciscoHighlighting').checked;
+  localStorage.setItem('nodebox.cisco-highlighting', String(ciscoHighlightingEnabled));
+  for (const session of sessions.values()) session.ciscoHighlighter.setEnabled(ciscoHighlightingEnabled);
 });
 $('openCommands').addEventListener('click', () => {
   if (managerOpen && activeManager === 'commands') managerOpen = false;
