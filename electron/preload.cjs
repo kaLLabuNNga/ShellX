@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('nodebox', {
   saveSavedLoginPassword: (loginId, password) => ipcRenderer.invoke('saved-logins:save-password', { loginId, password }),
   deleteSavedLoginPassword: (loginId) => ipcRenderer.invoke('saved-logins:delete-password', loginId),
   connect: (request) => ipcRenderer.invoke('ssh:connect', request),
+  connectTelnet: (request) => ipcRenderer.invoke('telnet:connect', request),
   write: (sessionId, data) => ipcRenderer.invoke('ssh:write', { sessionId, data }),
   readClipboardText: () => ipcRenderer.invoke('clipboard:read-text'),
   writeClipboardText: (text) => ipcRenderer.invoke('clipboard:write-text', text),

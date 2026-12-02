@@ -211,6 +211,62 @@ ipcMain.handle('saved-logins:delete-password', (event, loginId) => {
   return true;
 });
 
+ipcMain.handle('telnet:connect', (event, request) => {
+  assertLocalSender(event);
+  const { sessionId, host, port, cols, rows, username, password } = request || {};
+  if (!validSessionId(sessionId)) throw new Error('Invalid session identifier.');
+  if (typeof host !== 'string' || !host.trim() || host.length > 253) throw new Error('Enter a valid host name or IP address.');
+  const numericPort = Number(port);
+  if (!Number.isInteger(numericPort) || numericPort < 1 || numericPort > 65535) throw new Error('Port must be between 1 and 65535.');
+  const net = require('node:net');
+  const { TelnetProtocol } = require('./telnet.cjs');
+  const { TelnetLogin } = require('./telnet-login.cjs');
+  const client = new net.Socket();
+  const session = { client, stream: client, protocol: 'telnet', logStream: null, host: host.trim(), port: numericPort, username: '' };
+  sessions.set(sessionId, session);
+  const protocol = new TelnetProtocol((bytes) => { if (!client.destroyed) client.write(bytes); }, (data) => {
+    session.logStream?.write(data);
+    sendSessionEvent(sessionId, 'data', { data });
+    session.telnetLogin?.feed(data);
+  }, cols, rows);
+  session.telnet = protocol;
+  if (typeof username === 'string' && username && typeof password === 'string' && password && !/[\r\n]/.test(username + password)) {
+    session.telnetLogin = new TelnetLogin(username, password, (value) => { if (!client.destroyed) client.write(protocol.encode(value)); });
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false, finished = false;
+    client.setTimeout(20000);
+    client.once('connect', () => {
+      client.setTimeout(0);
+      settled = true;
+      sendSessionEvent(sessionId, 'connected', { host: session.host, port: numericPort, username: '', protocol: 'telnet' });
+      resolve({ connected: true });
+    });
+    client.on('data', (data) => protocol.feed(data));
+    client.on('timeout', () => client.destroy(Object.assign(new Error('Connection timed out.'), { code: 'ETIMEDOUT' })));
+    client.on('error', (error) => {
+      if (finished) return;
+      finished = true;
+      session.telnetLogin?.cancel();
+      session.logStream?.end();
+      if (sessions.get(sessionId) === session) sessions.delete(sessionId);
+      sendSessionEvent(sessionId, 'error', { message: error.message, reconnectable: settled && ['ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'ENETUNREACH', 'EHOSTUNREACH'].includes(error.code) });
+      if (!settled) { settled = true; reject(error); }
+    });
+    client.on('close', () => {
+      if (finished) return;
+      finished = true;
+      session.telnetLogin?.cancel();
+      protocol.end();
+      session.logStream?.end();
+      if (sessions.get(sessionId) === session) sessions.delete(sessionId);
+      sendSessionEvent(sessionId, 'closed');
+      if (!settled) { settled = true; reject(new Error('Connection closed before it was established.')); }
+    });
+    client.connect(numericPort, session.host);
+  });
+});
+
 ipcMain.handle('ssh:connect', async (event, request) => {
   assertLocalSender(event);
   const { Client } = require('ssh2');
@@ -404,9 +460,11 @@ ipcMain.handle('ssh:connect', async (event, request) => {
 ipcMain.handle('ssh:write', (event, { sessionId, data }) => {
   assertLocalSender(event);
   if (!validSessionId(sessionId) || typeof data !== 'string' || data.length > 100000) return false;
-  const stream = sessions.get(sessionId)?.stream;
+  const session = sessions.get(sessionId);
+  const stream = session?.stream;
   if (!stream || stream.destroyed) return false;
-  return stream.write(data);
+  if (session.telnet) session.telnetLogin?.cancel();
+  return stream.write(session.telnet ? session.telnet.encode(data) : data);
 });
 
 ipcMain.handle('clipboard:read-text', (event) => {
@@ -437,11 +495,13 @@ ipcMain.handle('ssh:auth-response', (event, { sessionId, challengeId, responses 
 ipcMain.handle('ssh:resize', (event, { sessionId, cols, rows }) => {
   assertLocalSender(event);
   if (!validSessionId(sessionId)) return false;
-  const stream = sessions.get(sessionId)?.stream;
+  const session = sessions.get(sessionId);
+  const stream = session?.stream;
   if (!stream || stream.destroyed) return false;
   const safeCols = Math.min(500, Math.max(20, Number(cols) || 80));
   const safeRows = Math.min(300, Math.max(5, Number(rows) || 24));
-  stream.setWindow(safeRows, safeCols, safeRows * 20, safeCols * 9);
+  if (session.telnet) session.telnet.windowSize(safeCols, safeRows);
+  else stream.setWindow(safeRows, safeCols, safeRows * 20, safeCols * 9);
   return true;
 });
 

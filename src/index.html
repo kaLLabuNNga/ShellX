@@ -12,7 +12,7 @@
         <div class="brand" aria-label="Nodebox"><span class="brand-mark" aria-hidden="true">N</span></div>
         <div class="quick-connect">
           <input id="host" class="host-input" placeholder="IP address or DNS name" title="Press Enter to connect" aria-label="IP address or DNS name. Press Enter to connect." />
-          <span class="protocol-badge" aria-label="Connection protocol">SSH</span>
+          <select id="protocol" class="protocol-badge" aria-label="Connection protocol"><option value="ssh">SSH</option><option value="telnet">Telnet</option></select>
           <select id="savedLoginSelect" class="saved-login-select" aria-label="Saved login"><option value="">No saved login</option></select>
           <button id="openSavedLogins" class="manage-logins-button" type="button" title="Manage saved logins" aria-label="Manage saved logins"><span class="toolbar-icon" aria-hidden="true">♙</span><span class="toolbar-label">Logins</span></button>
           <button id="openConnectionOptions" class="options-button" type="button" title="Connection options" aria-label="Connection options">⚙</button>
@@ -96,15 +96,17 @@
                 <label>Profile name<input id="profileName" maxlength="64" placeholder="e.g. Core switch" /></label>
                 <label>Folder<select id="profileFolder"></select></label>
                 <label>Host<input id="profileHost" maxlength="253" placeholder="IP address or DNS name" /></label>
-                <label>Saved login<select id="profileSavedLogin"><option value="">Use profile credentials</option></select></label>
+                <label>Protocol<select id="profileProtocol"><option value="ssh">SSH</option><option value="telnet">Telnet</option></select></label>
+                <label id="profileSavedLoginOption">Saved login<select id="profileSavedLogin"><option value="">Use profile credentials</option></select></label>
                 <div class="profile-options-grid">
                   <label>Port<input id="profilePort" type="number" min="1" max="65535" value="22" /></label>
-                  <label>Authentication<select id="profileAuthType"><option value="interactive">Prompt</option><option value="agent">SSH agent</option><option value="password">Password</option><option value="key">SSH key</option></select></label>
+                  <label id="profileAuthOption">Authentication<select id="profileAuthType"><option value="interactive">Prompt</option><option value="agent">SSH agent</option><option value="password">Password</option><option value="key">SSH key</option></select></label>
                 </div>
                 <label id="profileUsernameOption">SSH user name <span class="optional-label">optional</span><input id="profileUsername" maxlength="128" placeholder="Leave blank to enter it in the terminal" /></label>
                 <label id="profilePasswordOption" class="profile-password-option hidden">SSH password<input id="profilePassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved password" /></label>
                 <label id="saveProfilePasswordOption" class="save-profile-password hidden"><input id="saveProfilePassword" type="checkbox" /> Save password securely on this device</label>
-                <p class="profile-note">Saved passwords are encrypted by Windows and are only used for this profile. SSH keys are selected for each connection.</p>
+                <p id="profileSshNote" class="profile-note">Saved passwords are encrypted by Windows and are only used for this profile. SSH keys are selected for each connection.</p>
+                <p id="profileTelnetNote" class="profile-note hidden">Telnet is unencrypted. Saved login details are sent in plain text when matching prompts appear.</p>
                 <div class="profile-form-actions">
                   <button id="cancelProfile" class="secondary-button" type="button">Cancel</button>
                   <button id="saveProfile" class="small-primary-button" type="button">Save</button>
@@ -176,8 +178,8 @@
               <div class="profiles-heading"><div class="panel-caption">SAVED LOGINS</div><button id="addSavedLogin" class="add-profile-button" type="button"><span>＋</span> Login</button></div>
               <div id="savedLoginForm" class="profile-form hidden">
                 <label>Login name<input id="savedLoginName" maxlength="64" placeholder="e.g. Network admin" /></label>
-                <label>SSH user name<input id="savedLoginUsername" maxlength="128" placeholder="e.g. admin" /></label>
-                <label>SSH password<input id="savedLoginPassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved password" /></label>
+                <label>User name<input id="savedLoginUsername" maxlength="128" placeholder="e.g. admin" /></label>
+                <label>Password<input id="savedLoginPassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved password" /></label>
                 <label class="save-profile-password"><input id="savedLoginDefault" type="checkbox" /> Use as default login</label>
                 <p class="profile-note">Passwords are encrypted by Windows and are never stored in normal settings.</p>
                 <div class="profile-form-actions">
@@ -196,8 +198,9 @@
           <div class="dialog-heading"><h2 id="optionsTitle">Connection options</h2><button id="closeConnectionOptions" class="icon-button" type="button" aria-label="Close options">×</button></div>
           <div class="options-grid">
             <label id="portOption" class="option-wide">Port<input id="port" type="number" min="1" max="65535" value="22" /></label>
-            <label class="option-wide">SSH user name <span class="optional-label">optional</span><input id="username" placeholder="Leave blank to enter it in the terminal" /></label>
-            <label class="option-wide">Authentication<select id="authType"><option value="interactive">Prompt on connection</option><option value="agent">SSH agent</option><option value="password">Password</option><option value="key">SSH key</option></select></label>
+            <label id="usernameOption" class="option-wide">SSH user name <span class="optional-label">optional</span><input id="username" placeholder="Leave blank to enter it in the terminal" /></label>
+            <label id="authOption" class="option-wide">Authentication<select id="authType"><option value="interactive">Prompt on connection</option><option value="agent">SSH agent</option><option value="password">Password</option><option value="key">SSH key</option></select></label>
+            <p id="telnetNotice" class="option-wide profile-note hidden">Telnet is unencrypted. Saved login details are sent in plain text when matching prompts appear.</p>
             <label id="passwordOption" class="option-wide hidden">Password<input id="password" type="password" autocomplete="off" /></label>
             <div id="keyOption" class="key-option hidden">
               <button id="chooseKey" class="secondary-button" type="button">Choose private key…</button>

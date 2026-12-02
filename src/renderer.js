@@ -238,7 +238,7 @@ function renderSessionManager() {
     name.textContent = session.host;
     const subline = document.createElement('span');
     subline.className = 'session-subline';
-    subline.textContent = session.status === 'connected' ? `SSH · ${session.port}${session.username ? ` · ${session.username}` : ''}` : session.statusText;
+    subline.textContent = session.status === 'connected' ? `${(session.protocol || 'ssh').toUpperCase()} · ${session.port}${session.username ? ` · ${session.username}` : ''}` : session.statusText;
     details.append(name, subline);
     select.append(state, details);
     select.addEventListener('click', () => selectSession(session.id));
@@ -310,6 +310,7 @@ function loadProfiles() {
         name: profile.name,
         host: profile.host,
         port,
+        protocol: profile.protocol === 'telnet' ? 'telnet' : 'ssh',
         username: typeof profile.username === 'string' ? profile.username : '',
         authType: profileAuthTypes.has(profile.authType) ? profile.authType : 'interactive',
         savedLoginId: typeof profile.savedLoginId === 'string' ? profile.savedLoginId : null,
@@ -719,7 +720,8 @@ async function openProfileForm(profile = null, sourceSession = null) {
     : false;
   $('profileName').value = profile?.name || sourceSession?.host || '';
   $('profileHost').value = profile?.host || sourceSession?.host || $('host').value.trim();
-  $('profilePort').value = String(profile?.port || sourceSession?.port || $('port').value || 22);
+  $('profileProtocol').value = profile?.protocol || sourceSession?.protocol || $('protocol').value;
+  $('profilePort').value = String(profile?.port || sourceSession?.port || $('port').value || ($('profileProtocol').value === 'telnet' ? 23 : 22));
   $('profileUsername').value = profile ? profile.username : sourceSession ? sourceSession.username : $('username').value.trim();
   $('profileAuthType').value = profile?.authType || sourceSession?.connectionRequest?.authType || $('authType').value;
   const loginSelect = $('profileSavedLogin');
@@ -742,6 +744,7 @@ function closeProfileForm() {
   $('profileDialog').classList.add('hidden');
   $('profileName').value = '';
   $('profileHost').value = '';
+  $('profileProtocol').value = 'ssh';
   $('profilePort').value = '22';
   $('profileUsername').value = '';
   populateFolderSelect($('profileFolder'));
@@ -792,7 +795,10 @@ function deleteFolder(folder) {
 
 async function connectProfile(profile) {
   $('host').value = profile.host;
+  $('protocol').value = profile.protocol || 'ssh';
   $('port').value = String(profile.port);
+  updateProtocolUI();
+  if (profile.protocol === 'telnet') { connect(false, profile.savedLoginId || null); return; }
   if (profile.savedLoginId) {
     const login = savedLogins.find((item) => item.id === profile.savedLoginId);
     const password = login ? await window.nodebox.getSavedLoginPassword(login.id).catch(() => null) : null;
@@ -829,13 +835,19 @@ async function connectProfile(profile) {
 }
 
 function updateProfilePasswordForm() {
+  const isTelnet = $('profileProtocol').value === 'telnet';
   const usesSavedLogin = Boolean($('profileSavedLogin').value);
-  const isPassword = !usesSavedLogin && $('profileAuthType').value === 'password';
+  $('profileSavedLogin').options[0].textContent = isTelnet ? 'Enter login in terminal' : 'Use profile credentials';
+  const isPassword = !isTelnet && !usesSavedLogin && $('profileAuthType').value === 'password';
+  $('profileSavedLoginOption').classList.remove('hidden');
+  $('profileAuthOption').classList.toggle('hidden', isTelnet);
+  $('profileSshNote').classList.toggle('hidden', isTelnet);
+  $('profileTelnetNote').classList.toggle('hidden', !isTelnet);
   $('profileAuthType').disabled = usesSavedLogin;
-  $('profileUsernameOption').classList.toggle('hidden', usesSavedLogin);
+  $('profileUsernameOption').classList.toggle('hidden', isTelnet || usesSavedLogin);
   $('profilePasswordOption').classList.toggle('hidden', !isPassword);
   $('saveProfilePasswordOption').classList.toggle('hidden', !isPassword);
-  if (!isPassword && !usesSavedLogin) $('saveProfilePassword').checked = false;
+  if (!isPassword && !usesSavedLogin && !isTelnet) $('saveProfilePassword').checked = false;
 }
 
 function makeCommandDraggable(element, kind, id) {
@@ -1161,7 +1173,7 @@ function removeSession(sessionId, disconnect = true) {
   } else { renderTerminalLayout(); scheduleActiveTerminalFit(); }
 }
 
-function createSessionTab({ id, host, port, username }) {
+function createSessionTab({ id, host, port, username, protocol }) {
   const tab = document.createElement('button');
   tab.className = 'tab';
   tab.type = 'button';
@@ -1251,7 +1263,7 @@ function createSessionTab({ id, host, port, username }) {
     }
   });
 
-  const session = { id, host, port, username, tab, pane, terminal, fit, status: 'connecting', statusText: `Connecting to ${host}…`, logging: false, logPath: null };
+  const session = { id, host, port, username, protocol, tab, pane, terminal, fit, status: 'connecting', statusText: `Connecting to ${host}…`, logging: false, logPath: null };
   sessions.set(id, session);
   renderSessionManager();
   updateCloseAllButton();
@@ -1298,7 +1310,17 @@ function handleAuthInput(session, data) {
 
 async function connect(useSelectedLogin = true, profileSavedLoginId = null) {
   if (connectionInProgress) return;
-  if (useSelectedLogin && selectedSavedLoginId) {
+  const protocol = $('protocol').value === 'telnet' ? 'telnet' : 'ssh';
+  const loginId = useSelectedLogin ? selectedSavedLoginId || null : profileSavedLoginId;
+  let telnetLogin = null;
+  if (protocol === 'telnet' && loginId) {
+    const login = savedLogins.find((item) => item.id === loginId);
+    const password = login ? await window.nodebox.getSavedLoginPassword(login.id).catch(() => null) : null;
+    if (!login || !password) { showToast('Saved login is unavailable. Edit it or choose No saved login.'); return; }
+    if (/[\r\n]/.test(login.username + password)) { showToast('Telnet login details must not contain line breaks.'); return; }
+    telnetLogin = { username: login.username, password };
+  }
+  if (protocol === 'ssh' && useSelectedLogin && selectedSavedLoginId) {
     const login = savedLogins.find((item) => item.id === selectedSavedLoginId);
     const password = login ? await window.nodebox.getSavedLoginPassword(login.id).catch(() => null) : null;
     if (!login || !password) {
@@ -1311,9 +1333,9 @@ async function connect(useSelectedLogin = true, profileSavedLoginId = null) {
     updateAuthForm();
   }
   const host = $('host').value.trim();
-  const port = Number($('port').value || 22);
-  const username = $('username').value.trim();
-  const authType = $('authType').value;
+  const port = Number($('port').value || (protocol === 'telnet' ? 23 : 22));
+  const username = protocol === 'ssh' ? $('username').value.trim() : telnetLogin?.username || '';
+  const authType = protocol === 'ssh' ? $('authType').value : 'interactive';
   if (!host) { $('host').focus(); showToast('Enter an IP address or DNS name.'); return; }
   if (authType === 'password' && !$('password').value) { $('password').focus(); showToast('Enter your SSH password.'); return; }
   if (authType === 'key' && !selectedKey) { showToast('Choose an SSH private key first.'); return; }
@@ -1321,17 +1343,17 @@ async function connect(useSelectedLogin = true, profileSavedLoginId = null) {
 
   connectionInProgress = true;
   const id = crypto.randomUUID();
-  const session = createSessionTab({ id, host, port, username });
-  session.savedLoginId = useSelectedLogin ? selectedSavedLoginId || null : profileSavedLoginId;
+  const session = createSessionTab({ id, host, port, username, protocol });
+  session.savedLoginId = loginId;
   session.connectionRequest = {
     sessionId: id, host, port, username, authType,
-    password: authType === 'password' ? $('password').value : undefined,
+    password: protocol === 'telnet' ? telnetLogin?.password : authType === 'password' ? $('password').value : undefined,
     keyId: authType === 'key' ? selectedKey.id : undefined,
     passphrase: authType === 'key' ? $('passphrase').value : undefined
   };
   try {
     session.fit.fit();
-    await window.nodebox.connect({
+    await connectSessionTransport(session, {
       ...session.connectionRequest,
       cols: session.terminal.cols, rows: session.terminal.rows
     });
@@ -1351,6 +1373,10 @@ async function connect(useSelectedLogin = true, profileSavedLoginId = null) {
   } finally {
     connectionInProgress = false;
   }
+}
+
+function connectSessionTransport(session, request) {
+  return session.protocol === 'telnet' ? window.nodebox.connectTelnet(request) : window.nodebox.connect(request);
 }
 
 function scheduleReconnect(session, attempt = 1) {
@@ -1375,7 +1401,7 @@ function scheduleReconnect(session, attempt = 1) {
   session.reconnectTimer = setTimeout(async () => {
     if (session.reconnectCancelled || !sessions.has(session.id)) return;
     try {
-      await window.nodebox.connect({ ...session.connectionRequest, cols: session.terminal.cols, rows: session.terminal.rows });
+      await connectSessionTransport(session, { ...session.connectionRequest, cols: session.terminal.cols, rows: session.terminal.rows });
       if (session.reconnectCancelled || !sessions.has(session.id)) { window.nodebox.disconnect(session.id); return; }
       session.reconnecting = false;
     } catch (error) {
@@ -1406,7 +1432,7 @@ async function reconnectSession(sessionId) {
   selectSession(sessionId);
   session.terminal.writeln(`\r\n\x1b[33m${session.statusText}\x1b[0m`);
   try {
-    await window.nodebox.connect({ ...session.connectionRequest, cols: session.terminal.cols, rows: session.terminal.rows });
+    await connectSessionTransport(session, { ...session.connectionRequest, cols: session.terminal.cols, rows: session.terminal.rows });
     if (session.reconnectCancelled || !sessions.has(sessionId)) { window.nodebox.disconnect(sessionId); return; }
     session.reconnecting = false;
   } catch (error) {
@@ -1431,11 +1457,27 @@ $('host').addEventListener('keydown', (event) => {
 
 function updateAuthForm() {
   const type = $('authType').value;
-  $('passwordOption').classList.toggle('hidden', type !== 'password');
-  $('keyOption').classList.toggle('hidden', type !== 'key');
-  $('passphraseOption').classList.toggle('hidden', type !== 'key' || !selectedKey);
+  const isTelnet = $('protocol').value === 'telnet';
+  $('usernameOption').classList.toggle('hidden', isTelnet);
+  $('authOption').classList.toggle('hidden', isTelnet);
+  $('telnetNotice').classList.toggle('hidden', !isTelnet);
+  $('passwordOption').classList.toggle('hidden', isTelnet || type !== 'password');
+  $('keyOption').classList.toggle('hidden', isTelnet || type !== 'key');
+  $('passphraseOption').classList.toggle('hidden', isTelnet || type !== 'key' || !selectedKey);
   $('keyName').classList.toggle('hidden', !selectedKey || type !== 'key');
 }
+
+function updateProtocolUI() {
+  const isTelnet = $('protocol').value === 'telnet';
+  $('savedLoginSelect').disabled = false;
+  $('protocol').title = isTelnet ? 'Telnet is unencrypted' : 'SSH';
+  updateAuthForm();
+}
+
+$('protocol').addEventListener('change', () => {
+  if (['22', '23', ''].includes($('port').value)) $('port').value = $('protocol').value === 'telnet' ? '23' : '22';
+  updateProtocolUI();
+});
 
 function openConnectionOptions() {
   $('connectionOptions').classList.remove('hidden');
@@ -1575,7 +1617,7 @@ $('saveSavedLogin').addEventListener('click', async () => {
   const name = $('savedLoginName').value.trim();
   const username = $('savedLoginUsername').value.trim();
   const password = $('savedLoginPassword').value;
-  if (!name || !username) { showToast('Enter a login name and SSH user name.'); return; }
+  if (!name || !username) { showToast('Enter a login name and user name.'); return; }
   const loginId = editingSavedLoginId || crypto.randomUUID();
   if (!password && !editingSavedLoginHasPassword) {
     $('savedLoginPassword').focus();
@@ -1629,12 +1671,17 @@ $('saveFolder').addEventListener('click', () => {
 });
 $('profileAuthType').addEventListener('change', updateProfilePasswordForm);
 $('profileSavedLogin').addEventListener('change', updateProfilePasswordForm);
+$('profileProtocol').addEventListener('change', () => {
+  if (['22', '23', ''].includes($('profilePort').value)) $('profilePort').value = $('profileProtocol').value === 'telnet' ? '23' : '22';
+  updateProfilePasswordForm();
+});
 $('saveProfile').addEventListener('click', async () => {
   const name = $('profileName').value.trim();
   const host = $('profileHost').value.trim();
-  const port = Number($('profilePort').value || 22);
-  const username = $('profileUsername').value.trim();
-  const authType = $('profileAuthType').value;
+  const protocol = $('profileProtocol').value === 'telnet' ? 'telnet' : 'ssh';
+  const port = Number($('profilePort').value || (protocol === 'telnet' ? 23 : 22));
+  const username = protocol === 'ssh' ? $('profileUsername').value.trim() : '';
+  const authType = protocol === 'ssh' ? $('profileAuthType').value : 'interactive';
   const savedLoginId = $('profileSavedLogin').value || null;
   if (savedLoginId && !savedLogins.some((login) => login.id === savedLoginId)) { showToast('Choose an available saved login.'); return; }
   if (!name || !host) { showToast('Enter a profile name and host.'); return; }
@@ -1644,7 +1691,7 @@ $('saveProfile').addEventListener('click', async () => {
   const shouldStorePassword = safeAuthType === 'password' && $('saveProfilePassword').checked;
   const enteredPassword = $('profilePassword').value;
   try {
-    if (savedLoginId) {
+    if (savedLoginId || protocol === 'telnet') {
       // Retain any existing profile password if the login source is changed later.
     } else if (safeAuthType !== 'password' || !shouldStorePassword) {
       await window.nodebox.deleteProfilePassword(profileId);
@@ -1660,7 +1707,7 @@ $('saveProfile').addEventListener('click', async () => {
     return;
   }
   const folderId = $('profileFolder').value || null;
-  const profile = { id: profileId, name, host, port, username, authType: safeAuthType, folderId, savedLoginId };
+  const profile = { id: profileId, name, host, port, protocol, username, authType: safeAuthType, folderId, savedLoginId };
   if (editingProfileId) profiles = profiles.map((item) => item.id === editingProfileId ? profile : item);
   else profiles.push(profile);
   saveProfiles();
@@ -1753,7 +1800,7 @@ window.nodebox.onSessionEvent((event) => {
   if (event.type === 'data') session.terminal.write(event.data);
   if (event.type === 'connected') {
     session.status = 'connected';
-    session.username = event.username;
+    session.username = event.username || session.connectionRequest?.username || '';
     session.tab.querySelector('.tab-label').textContent = event.host;
     session.statusText = `Connected to ${event.host}`;
     session.tab.querySelector('.tab-state').classList.remove('error');
@@ -1797,8 +1844,8 @@ window.nodebox.onSessionEvent((event) => {
     session.tab.querySelector('.tab-state').classList.remove('connected');
     session.tab.querySelector('.tab-state').classList.add('error');
     renderSessionManager();
-    session.terminal.writeln(`\r\n\x1b[31mSSH error: ${event.message}\x1b[0m`);
-    if (activeSessionId === session.id) setStatus(`SSH error · ${event.message}`, 'error');
+    session.terminal.writeln(`\r\n\x1b[31m${(session.protocol || 'ssh').toUpperCase()} error: ${event.message}\x1b[0m`);
+    if (activeSessionId === session.id) setStatus(`${(session.protocol || 'ssh').toUpperCase()} error · ${event.message}`, 'error');
     if (session.logging) {
       setLoggingState(session, false);
       session.terminal.writeln('\x1b[33mLogging stopped. Start logging again after reconnecting.\x1b[0m');

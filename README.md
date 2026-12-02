@@ -1,10 +1,10 @@
 # Nodebox
 
-Nodebox is a Windows-first SSH terminal client designed for working with network devices. It brings sessions, saved commands and multi-session workflows together in one workspace.
+Nodebox is a Windows-first SSH and Telnet terminal client designed for working with network devices. It brings sessions, saved commands and multi-session workflows together in one workspace.
 
 ## Download Nodebox for Windows
 
-**[Download Nodebox v0.1.3 (Windows 64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.1.3/Nodebox-0.1.3-windows-x64.zip)**
+**[Download Nodebox v0.1.4 (Windows 64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.1.4/Nodebox-0.1.4-windows-x64.zip)**
 
 1. Download the ZIP and extract it completely.
 2. Open the extracted folder and start `Nodebox.exe`.
@@ -14,12 +14,13 @@ This is an unsigned preview release. Windows may show a security warning. No Nod
 ## Features
 
 - Connect to SSH servers with an SSH agent, password, private key, or interactive login prompts.
+- Connect to Telnet devices and enter login details in the terminal, or select a saved login for standard username and password prompts.
 - Leave the user name blank and enter it in the terminal when the server asks for it.
 - Use an interactive terminal in separate session tabs.
 - Show up to eight open sessions in Split View and resize each terminal to its pane.
 - Use Send to All to broadcast terminal input and Command Manager commands to selected connected sessions.
 - Switch between active sessions in the left Session Manager.
-- Save SSH connection profiles in the Session Manager and organize them in collapsible nested folders.
+- Save SSH and Telnet connection profiles in the Session Manager and organize them in collapsible nested folders.
 - Search, duplicate and move saved profiles, and save connected sessions as profiles.
 - Resize the manager panel and reorder profiles and folders with drag and drop.
 - Reconnect a disconnected session in the same tab using the reconnect button or the R key.
@@ -34,7 +35,7 @@ This is an unsigned preview release. Windows may show a security warning. No Nod
 
 ## Status and roadmap
 
-Nodebox is an early preview and currently supports **SSH on Windows**. Serial and Telnet connections, as well as macOS and Linux support, are planned but not yet available. Features and behavior may change between preview releases.
+Nodebox is an early preview and supports **SSH and Telnet on Windows**. Serial connections, as well as macOS and Linux support, are planned but not yet available.
 
 SSH authentication depends on the target device. **Prompt on connection** asks for a user name in the terminal after the encrypted SSH handshake, before authentication begins. It then displays a password prompt or server-provided keyboard-interactive prompts as needed. Some servers cannot accept a blank user name at all; enter it in **Connection options** for those devices. Standard SSH servers still authenticate the user before opening a shell, while some appliances also show their own login prompts inside the shell.
 
@@ -45,6 +46,10 @@ SSH-level keepalive requests are disabled for compatibility with devices that do
 Profiles, commands, preferences and remembered SSH server fingerprints are stored locally on the computer. Saved passwords are encrypted using Windows protection. Session logs contain raw terminal output and may include sensitive information; choose their storage location accordingly.
 
 When connecting to a new device, verify its fingerprint through a trusted channel before choosing **Trust and remember**. Nodebox warns if a remembered key changes.
+
+Telnet is unencrypted: commands and login details are transmitted in clear text. Use SSH where possible, and use Telnet only on a trusted network.
+
+For Telnet, saved logins respond once to standard `Username:`, `Login:` and `Password:` prompts during the first minute. For other prompts, enter the login details manually.
 
 ## Feedback and issues
 
