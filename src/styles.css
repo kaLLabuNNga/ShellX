@@ -192,7 +192,12 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .terminals { position: relative; flex: 1; min-height: 0; background: var(--surface-deep); }
 .terminal-pane { position: absolute; inset: 0; display: none; padding: 9px 13px; }
 .terminal-pane.active { display: block; }
-.terminal-pane .xterm { height: 100%; padding: 4px; }
+.terminal-pane .xterm { height: 100%; padding: 4px; background: var(--surface-deep); }
+.terminal-pane .xterm .xterm-viewport { background-color: var(--surface-deep); scrollbar-width: none; }
+.terminal-pane .xterm .xterm-viewport::-webkit-scrollbar { display: none; }
+.terminal-pane .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider { left: auto !important; right: 3px; width: 5px !important; border-radius: 5px; }
+.terminal-pane .xterm .xterm-scrollable-element > .scrollbar > .scra,
+.terminal-pane .xterm .xterm-scrollable-element > .scrollbar > .arrow-background { display: none; }
 .terminals.split-view { display: grid; gap: 1px; background: #303946; }
 .terminals.split-view .terminal-pane.active { position: relative; inset: auto; min-width: 0; min-height: 0; padding: 7px 9px; background: var(--surface-deep); }
 .terminals.split-view.split-count-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

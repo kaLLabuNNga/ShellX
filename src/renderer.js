@@ -186,10 +186,10 @@ function renderSessionManager() {
     details.className = 'session-details';
     const name = document.createElement('span');
     name.className = 'session-name';
-    name.textContent = session.username ? `${session.username}@${session.host}` : session.host;
+    name.textContent = session.host;
     const subline = document.createElement('span');
     subline.className = 'session-subline';
-    subline.textContent = session.status === 'connected' ? `SSH · ${session.port}` : session.statusText;
+    subline.textContent = session.status === 'connected' ? `SSH · ${session.port}${session.username ? ` · ${session.username}` : ''}` : session.statusText;
     details.append(name, subline);
     select.append(state, details);
     select.addEventListener('click', () => selectSession(session.id));
@@ -929,7 +929,7 @@ function createSessionTab({ id, host, port, username }) {
   tab.className = 'tab';
   tab.type = 'button';
   tab.innerHTML = `<span class="tab-state"></span><span class="tab-label"></span><span class="tab-reconnect hidden" role="button" tabindex="0" title="Reconnect session (R when tab is focused)" aria-label="Reconnect session">↻</span><span class="tab-close" aria-label="Close session">×</span>`;
-  tab.querySelector('.tab-label').textContent = username ? `${username}@${host}` : host;
+  tab.querySelector('.tab-label').textContent = host;
   tab.addEventListener('click', (event) => {
     if (event.target.closest('.tab-reconnect')) { void reconnectSession(id); return; }
     if (event.target.closest('.tab-close')) { removeSession(id); return; }
@@ -958,7 +958,7 @@ function createSessionTab({ id, host, port, username }) {
     fontSize: 13,
     lineHeight: 1.35,
     scrollback: 10000,
-    theme: { background: '#0c1116', foreground: '#d0d8e3', cursor: '#9fe0bd', selectionBackground: '#3c526d' }
+    theme: { background: '#0c1116', foreground: '#d0d8e3', cursor: '#9fe0bd', selectionBackground: '#3c526d', overviewRulerBorder: '#0c1116', scrollbarSliderBackground: '#50617499', scrollbarSliderHoverBackground: '#71869bdd', scrollbarSliderActiveBackground: '#93abc4' }
   });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
@@ -1483,7 +1483,7 @@ window.nodebox.onSessionEvent((event) => {
   if (event.type === 'connected') {
     session.status = 'connected';
     session.username = event.username;
-    session.tab.querySelector('.tab-label').textContent = event.username ? `${event.username}@${event.host}` : event.host;
+    session.tab.querySelector('.tab-label').textContent = event.host;
     session.statusText = `Connected to ${event.host}`;
     session.tab.querySelector('.tab-state').classList.remove('error');
     session.tab.querySelector('.tab-state').classList.add('connected');

@@ -316,8 +316,7 @@ ipcMain.handle('ssh:connect', async (event, request) => {
       port: numericPort,
       username: sshUsername,
       readyTimeout: 20000,
-      keepaliveInterval: 15000,
-      keepaliveCountMax: 3,
+      keepaliveInterval: 0,
       hostHash: 'sha256',
       tryKeyboard: true,
       hostVerifier: (fingerprintHex, callback) => {
