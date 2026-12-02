@@ -50,6 +50,8 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .send-all-button { font-size: 17px; font-weight: 700; }
 .send-all-button:hover { border-color: #6b7d91; color: #e7eff8; }
 .send-all-button.active { border-color: #408f72; color: #b7f4d5; background: #18352c; box-shadow: inset 0 0 0 1px #44c59133; }
+.send-all-button.active { width: auto; min-width: 30px; gap: 4px; padding: 0 6px; }
+.send-all-count { font-size: 10px; line-height: 1; }
 .close-all-button { color: #d3a6a3; font-size: 11px; font-weight: 700; letter-spacing: -2px; }
 .close-all-button .toolbar-icon { letter-spacing: -2px; }
 #app.toolbar-labels .close-all-button { letter-spacing: normal; }
@@ -84,6 +86,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .manager-session { display: flex; align-items: stretch; min-width: 0; border: 1px solid transparent; border-radius: 7px; }
 .manager-session:hover { background: #1e252f; }
 .manager-session.active { background: #202c3b; border-color: #2e4763; }
+.send-target-checkbox { width: 15px; height: 15px; flex: none; align-self: center; margin: 0 0 0 8px; accent-color: #69a7ff; cursor: pointer; }
 .manager-session-select { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; padding: 9px 8px; color: #dce4ee; text-align: left; background: transparent; border: 0; }
 .session-state { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #e9b96e; }
 .session-state.connected { background: #43d39e; box-shadow: 0 0 7px #43d39e66; }
@@ -93,6 +96,8 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .session-subline { overflow: hidden; color: #8491a2; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .manager-session-close { width: 29px; flex: none; color: #8491a2; background: transparent; border: 0; border-radius: 6px; font-size: 18px; }
 .manager-session-close:hover { color: #ffaaa1; }
+.manager-session-save { width: 27px; flex: none; padding: 0; border: 0; border-radius: 6px; color: #9dc7f5; background: transparent; font-size: 19px; }
+.manager-session-save:not(:disabled):hover { color: #fff; background: #2b3d51; }
 .manager-empty { margin: 12px 5px; color: #8491a2; font-size: 12px; line-height: 1.5; }
 .manager-hint { margin: 0 3px 14px; color: #8f9bad; font-size: 11px; line-height: 1.5; }
 .profiles-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid #29313c; }
@@ -174,6 +179,8 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .tab-state.connected { background: #43d39e; box-shadow: 0 0 7px #43d39e66; }
 .tab-state.error { background: #ff7167; }
 .tab-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-reconnect { display: inline-flex; align-items: center; justify-content: center; width: 23px; height: 23px; flex: none; border-radius: 4px; color: #a9cfff; font-size: 19px; line-height: 1; }
+.tab-reconnect:hover, .tab-reconnect:focus-visible { color: #fff; background: #344a61; outline: 1px solid #6fa7df; }
 .tab-close { color: #8994a3; font-size: 16px; }
 .tab-close:hover { color: #fff; }
 .view-controls { position: relative; display: flex; align-items: center; }

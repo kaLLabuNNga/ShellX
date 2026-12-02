@@ -30,6 +30,7 @@ let terminalFitFrame = null;
 let connectionInProgress = false;
 let splitSessionCount = 1;
 let sendToAll = false;
+const sendTargetIds = new Set();
 let railLabelsVisible = false;
 let toolbarLabelsVisible = false;
 
@@ -47,6 +48,10 @@ function showToast(message) {
   toast.classList.add('visible');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('visible'), 3600);
+}
+
+function showRestartHint(session) {
+  session.terminal.writeln('\x1b[36mPress R to reconnect, or click ↻ in the tab.\x1b[0m');
 }
 
 function updateMaximizeButton(isMaximized) {
@@ -154,8 +159,24 @@ function renderSessionManager() {
   list.replaceChildren();
   $('sessionEmpty').classList.toggle('hidden', sessions.size > 0);
   for (const session of sessions.values()) {
+    session.tab.querySelector('.tab-reconnect').classList.toggle('hidden', !['error', 'closed'].includes(session.status) || Boolean(session.reconnecting));
     const row = document.createElement('div');
     row.className = `manager-session${session.id === activeSessionId ? ' active' : ''}`;
+    if (sendToAll) {
+      const target = document.createElement('input');
+      target.type = 'checkbox';
+      target.className = 'send-target-checkbox';
+      target.checked = sendTargetIds.has(session.id);
+      target.disabled = session.status !== 'connected' || Boolean(session.authPrompt);
+      target.setAttribute('aria-label', `Include ${session.username ? `${session.username}@` : ''}${session.host}:${session.port} in Send to All`);
+      target.title = 'Include in Send to All';
+      target.addEventListener('change', () => {
+        if (target.checked) sendTargetIds.add(session.id);
+        else sendTargetIds.delete(session.id);
+        updateSendToAllButton();
+      });
+      row.append(target);
+    }
     const select = document.createElement('button');
     select.className = 'manager-session-select';
     select.type = 'button';
@@ -172,15 +193,24 @@ function renderSessionManager() {
     details.append(name, subline);
     select.append(state, details);
     select.addEventListener('click', () => selectSession(session.id));
+    const save = document.createElement('button');
+    save.className = 'manager-session-save';
+    save.type = 'button';
+    save.textContent = '＋';
+    save.title = 'Save session as profile';
+    save.setAttribute('aria-label', `Save ${name.textContent} as profile`);
+    save.disabled = session.status !== 'connected';
+    save.addEventListener('click', () => { void openProfileForm(null, session); });
     const close = document.createElement('button');
     close.className = 'manager-session-close';
     close.type = 'button';
     close.textContent = '×';
     close.setAttribute('aria-label', `Close ${name.textContent}`);
     close.addEventListener('click', () => removeSession(session.id));
-    row.append(select, close);
+    row.append(select, save, close);
     list.append(row);
   }
+  updateSendToAllButton();
   renderProfiles();
 }
 
@@ -557,27 +587,28 @@ function renderProfiles() {
   $('profileEmpty').classList.toggle('hidden', list.childElementCount > 0);
 }
 
-async function openProfileForm(profile = null) {
+async function openProfileForm(profile = null, sourceSession = null) {
   editingProfileId = profile?.id || null;
   editingProfileHasPassword = profile?.authType === 'password'
     ? Boolean(await window.nodebox.getProfilePassword(profile.id).catch(() => null))
     : false;
-  $('profileName').value = profile?.name || '';
-  $('profileHost').value = profile?.host || $('host').value.trim();
-  $('profilePort').value = String(profile?.port || $('port').value || 22);
-  $('profileUsername').value = profile?.username || $('username').value.trim();
-  $('profileAuthType').value = profile?.authType || $('authType').value;
+  $('profileName').value = profile?.name || sourceSession?.host || '';
+  $('profileHost').value = profile?.host || sourceSession?.host || $('host').value.trim();
+  $('profilePort').value = String(profile?.port || sourceSession?.port || $('port').value || 22);
+  $('profileUsername').value = profile ? profile.username : sourceSession ? sourceSession.username : $('username').value.trim();
+  $('profileAuthType').value = profile?.authType || sourceSession?.connectionRequest?.authType || $('authType').value;
   const loginSelect = $('profileSavedLogin');
   loginSelect.replaceChildren(new Option('Use profile credentials', ''));
   for (const login of savedLogins) loginSelect.add(new Option(`${login.name} (${login.username})`, login.id));
   if (profile?.savedLoginId && !savedLogins.some((login) => login.id === profile.savedLoginId)) loginSelect.add(new Option('Saved login unavailable', profile.savedLoginId));
-  loginSelect.value = profile?.savedLoginId || '';
-  populateFolderSelect($('profileFolder'), profile?.folderId || selectedFolderId);
+  loginSelect.value = profile?.savedLoginId || sourceSession?.savedLoginId || '';
+  populateFolderSelect($('profileFolder'), profile?.folderId || (sourceSession ? null : selectedFolderId));
   $('profilePassword').value = '';
   $('saveProfilePassword').checked = editingProfileHasPassword;
   updateProfilePasswordForm();
   $('saveProfile').textContent = profile ? 'Save changes' : 'Save';
   $('profileForm').classList.remove('hidden');
+  if (sourceSession) $('profileForm').scrollIntoView({ block: 'nearest' });
   $('profileName').focus();
 }
 
@@ -645,7 +676,7 @@ async function connectProfile(profile) {
     $('password').value = password;
     $('authType').value = 'password';
     updateAuthForm();
-    connect(false);
+    connect(false, profile.savedLoginId);
     return;
   }
   $('username').value = profile.username;
@@ -701,9 +732,13 @@ function renderCommandManager() {
     send.append(name, text);
     send.addEventListener('click', () => {
       const session = activeSession();
-      if (!session || session.status !== 'connected') { showToast('Connect to a device before sending a command.'); return; }
-      window.nodebox.write(session.id, `${command.command}\r`);
-      session.terminal.focus();
+      if (sendToAll) {
+        sendToSelectedSessions(`${command.command}\r`);
+      } else {
+        if (!session || session.status !== 'connected' || session.authPrompt) { showToast('Connect to a device before sending a command.'); return; }
+        window.nodebox.write(session.id, `${command.command}\r`);
+      }
+      session?.terminal.focus();
     });
     const actions = document.createElement('div');
     actions.className = 'command-actions';
@@ -800,11 +835,24 @@ function setSplitSessionCount(count) {
 
 function updateSendToAllButton() {
   const button = $('sendToAll');
-  const label = `Send to All: ${sendToAll ? 'On' : 'Off'}`;
+  const count = selectedConnectedSessions().length;
+  const label = sendToAll ? `Send to All: On · ${count} selected` : 'Send to All: Off';
   button.classList.toggle('active', sendToAll);
   button.setAttribute('aria-pressed', String(sendToAll));
   button.setAttribute('aria-label', label);
   button.title = label;
+  $('sendToAllCount').textContent = String(count);
+  $('sendToAllCount').classList.toggle('hidden', !sendToAll);
+}
+
+function selectedConnectedSessions() {
+  return [...sessions.values()].filter((session) => sendTargetIds.has(session.id) && session.status === 'connected' && !session.authPrompt);
+}
+
+function sendToSelectedSessions(data) {
+  const targets = selectedConnectedSessions();
+  if (!targets.length) { showToast('No connected sessions selected for Send to All.'); return; }
+  for (const target of targets) window.nodebox.write(target.id, data);
 }
 
 function updateLoggingButton(active) {
@@ -852,11 +900,14 @@ function selectSession(sessionId) {
 function removeSession(sessionId, disconnect = true) {
   const session = sessions.get(sessionId);
   if (!session) return;
+  session.reconnectCancelled = true;
+  clearTimeout(session.reconnectTimer);
   if (disconnect) window.nodebox.disconnect(sessionId);
   session.terminal.dispose();
   session.tab.remove();
   session.pane.remove();
   sessions.delete(sessionId);
+  sendTargetIds.delete(sessionId);
   renderSessionManager();
   updateCloseAllButton();
   if (activeSessionId === sessionId) {
@@ -877,11 +928,22 @@ function createSessionTab({ id, host, port, username }) {
   const tab = document.createElement('button');
   tab.className = 'tab';
   tab.type = 'button';
-  tab.innerHTML = `<span class="tab-state"></span><span class="tab-label"></span><span class="tab-close" aria-label="Close session">×</span>`;
+  tab.innerHTML = `<span class="tab-state"></span><span class="tab-label"></span><span class="tab-reconnect hidden" role="button" tabindex="0" title="Reconnect session (R when tab is focused)" aria-label="Reconnect session">↻</span><span class="tab-close" aria-label="Close session">×</span>`;
   tab.querySelector('.tab-label').textContent = username ? `${username}@${host}` : host;
   tab.addEventListener('click', (event) => {
+    if (event.target.closest('.tab-reconnect')) { void reconnectSession(id); return; }
     if (event.target.closest('.tab-close')) { removeSession(id); return; }
     selectSession(id);
+  });
+  tab.addEventListener('keydown', (event) => {
+    if (event.key.toLowerCase() !== 'r' || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.target !== tab) return;
+    const current = sessions.get(id);
+    if (!current || !['error', 'closed'].includes(current.status) || current.reconnecting) return;
+    event.preventDefault();
+    void reconnectSession(id);
+  });
+  tab.querySelector('.tab-reconnect').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); void reconnectSession(id); }
   });
   $('tabList').append(tab);
 
@@ -901,6 +963,15 @@ function createSessionTab({ id, host, port, username }) {
   const fit = new FitAddon();
   terminal.loadAddon(fit);
   terminal.open(pane);
+  terminal.attachCustomKeyEventHandler((event) => {
+    const current = sessions.get(id);
+    if (event.type === 'keydown' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === 'r' && current && ['error', 'closed'].includes(current.status) && !current.reconnecting && !current.authPrompt) {
+      event.preventDefault();
+      void reconnectSession(id);
+      return false;
+    }
+    return true;
+  });
   pane.addEventListener('mousedown', () => {
     if (activeSessionId !== id) selectSession(id);
   });
@@ -930,9 +1001,7 @@ function createSessionTab({ id, host, port, username }) {
     if (current?.authPrompt) handleAuthInput(current, data);
     else if (current?.status === 'connected') {
       if (sendToAll) {
-        for (const target of sessions.values()) {
-          if (target.status === 'connected' && !target.authPrompt) window.nodebox.write(target.id, data);
-        }
+        sendToSelectedSessions(data);
       } else window.nodebox.write(id, data);
     }
   });
@@ -982,7 +1051,7 @@ function handleAuthInput(session, data) {
   }
 }
 
-async function connect(useSelectedLogin = true) {
+async function connect(useSelectedLogin = true, profileSavedLoginId = null) {
   if (connectionInProgress) return;
   if (useSelectedLogin && selectedSavedLoginId) {
     const login = savedLogins.find((item) => item.id === selectedSavedLoginId);
@@ -1008,13 +1077,17 @@ async function connect(useSelectedLogin = true) {
   connectionInProgress = true;
   const id = crypto.randomUUID();
   const session = createSessionTab({ id, host, port, username });
+  session.savedLoginId = useSelectedLogin ? selectedSavedLoginId || null : profileSavedLoginId;
+  session.connectionRequest = {
+    sessionId: id, host, port, username, authType,
+    password: authType === 'password' ? $('password').value : undefined,
+    keyId: authType === 'key' ? selectedKey.id : undefined,
+    passphrase: authType === 'key' ? $('passphrase').value : undefined
+  };
   try {
     session.fit.fit();
     await window.nodebox.connect({
-      sessionId: id, host, port, username, authType,
-      password: authType === 'password' ? $('password').value : undefined,
-      keyId: authType === 'key' ? selectedKey.id : undefined,
-      passphrase: authType === 'key' ? $('passphrase').value : undefined,
+      ...session.connectionRequest,
       cols: session.terminal.cols, rows: session.terminal.rows
     });
     $('password').value = '';
@@ -1028,9 +1101,80 @@ async function connect(useSelectedLogin = true) {
     session.tab.querySelector('.tab-state').classList.add('error');
     renderSessionManager();
     session.terminal.writeln(`\r\n\x1b[31mConnection failed: ${error.message}\x1b[0m`);
+    showRestartHint(session);
     if (activeSessionId === id) setStatus(`Connection failed · ${error.message}`, 'error');
   } finally {
     connectionInProgress = false;
+  }
+}
+
+function scheduleReconnect(session, attempt = 1) {
+  if (session.reconnectCancelled || !sessions.has(session.id)) return;
+  if (attempt > 3) {
+    session.reconnecting = false;
+    session.status = 'error';
+    session.statusText = 'Reconnect failed after 3 attempts.';
+    session.terminal.writeln('\r\n\x1b[31mReconnect failed after 3 attempts.\x1b[0m');
+    showRestartHint(session);
+    renderSessionManager();
+    if (activeSessionId === session.id) setStatus(session.statusText, 'error');
+    return;
+  }
+  session.reconnecting = true;
+  session.status = 'connecting';
+  const delay = [2000, 5000, 10000][attempt - 1];
+  session.statusText = `Reconnecting (${attempt}/3) in ${delay / 1000}s…`;
+  session.terminal.writeln(`\r\n\x1b[33m${session.statusText}\x1b[0m`);
+  renderSessionManager();
+  if (activeSessionId === session.id) { $('logging').disabled = true; updateLoggingButton(false); setStatus(session.statusText, 'connecting'); }
+  session.reconnectTimer = setTimeout(async () => {
+    if (session.reconnectCancelled || !sessions.has(session.id)) return;
+    try {
+      await window.nodebox.connect({ ...session.connectionRequest, cols: session.terminal.cols, rows: session.terminal.rows });
+      if (session.reconnectCancelled || !sessions.has(session.id)) { window.nodebox.disconnect(session.id); return; }
+      session.reconnecting = false;
+    } catch (error) {
+      if (session.reconnectCancelled || !sessions.has(session.id)) return;
+      session.authPrompt = null;
+      if (/authentication|host key|private key|agent/i.test(error.message)) {
+        session.reconnecting = false;
+        session.status = 'error';
+        session.statusText = error.message;
+        session.terminal.writeln(`\r\n\x1b[31mReconnect stopped: ${error.message}\x1b[0m`);
+        showRestartHint(session);
+        renderSessionManager();
+        if (activeSessionId === session.id) setStatus(`Reconnect stopped · ${error.message}`, 'error');
+      } else scheduleReconnect(session, attempt + 1);
+    }
+  }, delay);
+}
+
+async function reconnectSession(sessionId) {
+  const session = sessions.get(sessionId);
+  if (!session || session.reconnecting || !['error', 'closed'].includes(session.status) || !session.connectionRequest) return;
+  session.reconnecting = true;
+  session.reconnectCancelled = false;
+  session.authPrompt = null;
+  session.status = 'connecting';
+  session.statusText = `Reconnecting to ${session.host}…`;
+  session.tab.querySelector('.tab-state').classList.remove('error', 'connected');
+  selectSession(sessionId);
+  session.terminal.writeln(`\r\n\x1b[33m${session.statusText}\x1b[0m`);
+  try {
+    await window.nodebox.connect({ ...session.connectionRequest, cols: session.terminal.cols, rows: session.terminal.rows });
+    if (session.reconnectCancelled || !sessions.has(sessionId)) { window.nodebox.disconnect(sessionId); return; }
+    session.reconnecting = false;
+  } catch (error) {
+    if (session.reconnectCancelled || !sessions.has(sessionId)) return;
+    session.reconnecting = false;
+    session.authPrompt = null;
+    session.status = 'error';
+    session.statusText = error.message;
+    session.tab.querySelector('.tab-state').classList.add('error');
+    session.terminal.writeln(`\r\n\x1b[31mReconnect failed: ${error.message}\x1b[0m`);
+    showRestartHint(session);
+    renderSessionManager();
+    if (activeSessionId === sessionId) setStatus(`Reconnect failed · ${error.message}`, 'error');
   }
 }
 
@@ -1094,9 +1238,22 @@ $('closeWindow').addEventListener('click', () => {
 });
 
 $('sendToAll').addEventListener('click', () => {
-  sendToAll = !sendToAll;
+  if (sendToAll) {
+    sendToAll = false;
+    sendTargetIds.clear();
+    updateSendToAllButton();
+    renderSessionManager();
+    showToast('Send to All is off.');
+    return;
+  }
+  const targets = [...sessions.values()].filter((session) => session.status === 'connected' && !session.authPrompt);
+  if (!targets.length) { showToast('Connect to a device before enabling Send to All.'); return; }
+  sendTargetIds.clear();
+  for (const session of targets) sendTargetIds.add(session.id);
+  sendToAll = true;
   updateSendToAllButton();
-  showToast(sendToAll ? 'Send to All is on. Input is sent to every connected session.' : 'Send to All is off.');
+  renderSessionManager();
+  showToast(`Send to All is on for ${targets.length} session${targets.length === 1 ? '' : 's'}.`);
 });
 $('closeAllSessions').addEventListener('click', () => {
   for (const sessionId of [...sessions.keys()]) removeSession(sessionId);
@@ -1328,6 +1485,7 @@ window.nodebox.onSessionEvent((event) => {
     session.username = event.username;
     session.tab.querySelector('.tab-label').textContent = event.username ? `${event.username}@${event.host}` : event.host;
     session.statusText = `Connected to ${event.host}`;
+    session.tab.querySelector('.tab-state').classList.remove('error');
     session.tab.querySelector('.tab-state').classList.add('connected');
     renderSessionManager();
     const identity = event.username ? ` as ${event.username}` : '';
@@ -1340,6 +1498,7 @@ window.nodebox.onSessionEvent((event) => {
     }
   }
   if (event.type === 'auth-prompt') {
+    sendTargetIds.delete(session.id);
     const prompts = Array.isArray(event.prompts) ? event.prompts : [];
     session.status = 'authenticating';
     session.statusText = 'Waiting for login details…';
@@ -1358,16 +1517,31 @@ window.nodebox.onSessionEvent((event) => {
     }
   }
   if (event.type === 'error') {
+    if (session.reconnecting) return;
+    sendTargetIds.delete(session.id);
+    const wasConnected = session.status === 'connected';
     session.status = 'error';
     session.authPrompt = null;
     session.statusText = event.message;
+    session.tab.querySelector('.tab-state').classList.remove('connected');
     session.tab.querySelector('.tab-state').classList.add('error');
     renderSessionManager();
     session.terminal.writeln(`\r\n\x1b[31mSSH error: ${event.message}\x1b[0m`);
     if (activeSessionId === session.id) setStatus(`SSH error · ${event.message}`, 'error');
+    if (session.logging) {
+      setLoggingState(session, false);
+      session.terminal.writeln('\x1b[33mLogging stopped. Start logging again after reconnecting.\x1b[0m');
+    }
+    if (event.reconnectable) scheduleReconnect(session);
+    else if (wasConnected) showRestartHint(session);
   }
   if (event.type === 'closed') {
+    if (session.reconnecting) return;
+    sendTargetIds.delete(session.id);
     session.status = 'closed';
+    session.terminal.writeln('\r\n\x1b[33mSession disconnected.\x1b[0m');
+    showRestartHint(session);
+    if (session.logging) setLoggingState(session, false);
     session.tab.querySelector('.tab-state').classList.remove('connected');
     session.tab.querySelector('.tab-state').classList.add('error');
     renderSessionManager();

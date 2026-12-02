@@ -233,12 +233,17 @@ ipcMain.handle('ssh:connect', async (event, request) => {
 
   return new Promise((resolve, reject) => {
     let settled = false;
+    let finished = false;
     const fail = (error) => {
+      if (finished) return;
+      finished = true;
       const message = session.authFailureMessage || error.message || String(error);
-      sendSessionEvent(sessionId, 'error', { message });
+      const reconnectable = settled && (['ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'ENETUNREACH', 'EHOSTUNREACH'].includes(error.code) || /keepalive timeout/i.test(message));
+      sendSessionEvent(sessionId, 'error', { message, reconnectable });
       session.logStream?.end();
       session.authChallenge = null;
-      sessions.delete(sessionId);
+      if (sessions.get(sessionId) === session) sessions.delete(sessionId);
+      client.end();
       if (!settled) { settled = true; reject(new Error(message)); }
     };
 
@@ -284,9 +289,12 @@ ipcMain.handle('ssh:connect', async (event, request) => {
           sendSessionEvent(sessionId, 'data', { data });
         });
         stream.on('close', () => {
+          if (finished) return;
+          finished = true;
           session.logStream?.end();
-          sessions.delete(sessionId);
+          if (sessions.get(sessionId) === session) sessions.delete(sessionId);
           sendSessionEvent(sessionId, 'closed');
+          client.end();
         });
         sendSessionEvent(sessionId, 'connected', { host: cleanHost, port: numericPort, username: session.username || sshUsername });
         if (!settled) { settled = true; resolve({ connected: true }); }
@@ -294,10 +302,13 @@ ipcMain.handle('ssh:connect', async (event, request) => {
     });
 
     client.on('close', () => {
+      if (finished) return;
+      finished = true;
       session.logStream?.end();
       session.authChallenge = null;
-      sessions.delete(sessionId);
+      if (sessions.get(sessionId) === session) sessions.delete(sessionId);
       sendSessionEvent(sessionId, 'closed');
+      if (!settled) { settled = true; reject(new Error('Connection closed before authentication completed.')); }
     });
 
     const config = {
