@@ -12,7 +12,8 @@
         <div class="brand" aria-label="Nodebox"><span class="brand-mark" aria-hidden="true">N</span></div>
         <div class="quick-connect">
           <input id="host" class="host-input" placeholder="IP address or DNS name" title="Press Enter to connect" aria-label="IP address or DNS name. Press Enter to connect." />
-          <select id="protocol" class="protocol-badge" aria-label="Connection protocol"><option value="ssh">SSH</option><option value="telnet">Telnet</option></select>
+          <select id="serialPort" class="host-input hidden" aria-label="COM port"></select>
+          <select id="protocol" class="protocol-badge" aria-label="Connection protocol"><option value="ssh">SSH</option><option value="telnet">Telnet</option><option value="serial">Serial</option></select>
           <select id="savedLoginSelect" class="saved-login-select" aria-label="Saved login"><option value="">No saved login</option></select>
           <button id="openSavedLogins" class="manage-logins-button" type="button" title="Manage saved logins" aria-label="Manage saved logins"><span class="toolbar-icon" aria-hidden="true">♙</span><span class="toolbar-label">Logins</span></button>
           <button id="openConnectionOptions" class="options-button" type="button" title="Connection options" aria-label="Connection options">⚙</button>
@@ -206,6 +207,14 @@
         <section class="dialog-card" role="dialog" aria-modal="true" aria-labelledby="optionsTitle">
           <div class="dialog-heading"><h2 id="optionsTitle">Connection options</h2><button id="closeConnectionOptions" class="icon-button" type="button" aria-label="Close options">×</button></div>
           <div class="options-grid">
+            <div id="serialOptions" class="options-grid option-wide hidden">
+              <label>Baud rate<input id="serialBaud" type="number" min="1" max="4000000" value="9600" /></label>
+              <label>Data bits<select id="serialBits"><option>8</option><option>7</option><option>6</option><option>5</option></select></label>
+              <label>Parity<select id="serialParity"><option value="none">None</option><option value="even">Even</option><option value="odd">Odd</option><option value="mark">Mark</option><option value="space">Space</option></select></label>
+              <label>Stop bits<select id="serialStop"><option>1</option><option>2</option></select></label>
+              <label>Flow control<select id="serialFlow"><option value="none">None</option><option value="hardware">RTS/CTS</option><option value="software">XON/XOFF</option></select></label>
+              <button id="refreshSerial" type="button" class="secondary-button">Refresh COM ports</button>
+            </div>
             <label id="portOption" class="option-wide">Port<input id="port" type="number" min="1" max="65535" value="22" /></label>
             <label id="usernameOption" class="option-wide">SSH user name <span class="optional-label">optional</span><input id="username" placeholder="Leave blank to enter it in the terminal" /></label>
             <label id="authOption" class="option-wide">Authentication<select id="authType"><option value="interactive">Prompt on connection</option><option value="agent">SSH agent</option><option value="password">Password</option><option value="key">SSH key</option></select></label>
@@ -217,7 +226,7 @@
             </div>
             <label id="passphraseOption" class="option-wide hidden">Key passphrase<input id="passphrase" type="password" autocomplete="off" /></label>
           </div>
-          <p class="options-footnote">Credentials are used for this connection and are not saved in session profiles.</p>
+          <p id="credentialFootnote" class="options-footnote">Credentials are used for this connection and are not saved in session profiles.</p>
           <div class="dialog-actions"><button id="saveOptions" class="small-primary-button" type="button">Done</button></div>
         </section>
       </div>

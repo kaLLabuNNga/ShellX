@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.8](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.8) — 2026-12-02
+
+### Added
+
+- Open Windows serial console sessions from the COM-port picker with configurable baud rate, data bits, parity, stop bits and flow control.
+- Add a dependency lockfile for reproducible builds.
+
+### Changed
+
+- Document serial connections and update the Windows download link.
+
 ## [0.1.7](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.7) — 2026-12-02
 
 ### Changed

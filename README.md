@@ -4,7 +4,7 @@ Nodebox is a Windows-first SSH and Telnet terminal client designed for working w
 
 ## Download Nodebox for Windows
 
-**[Download Nodebox v0.1.7 (Windows 64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.1.7/Nodebox-0.1.7-windows-x64.zip)**
+**[Download Nodebox v0.1.8 (Windows 64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.1.8/Nodebox-0.1.8-windows-x64.zip)**
 
 1. Download the ZIP and extract it completely.
 2. Open the extracted folder and start `Nodebox.exe`.
@@ -36,7 +36,9 @@ This is an unsigned preview release. Windows may show a security warning. No Nod
 
 ## Status and roadmap
 
-Nodebox is an early preview and supports **SSH and Telnet on Windows**. Serial connections, as well as macOS and Linux support, are planned but not yet available.
+Nodebox is an early preview and supports **SSH, Telnet and serial consoles on Windows**. macOS and Linux support is planned.
+
+For a serial console, choose **Serial** and select your adapter's COM port. Before connecting, use **Connection options** to adjust the defaults of 9600 baud, 8 data bits, no parity, 1 stop bit and no flow control. Use **Refresh COM ports** there to rescan after plugging in an adapter.
 
 SSH authentication depends on the target device. **Prompt on connection** asks for a user name in the terminal after the encrypted SSH handshake, before authentication begins. It then displays a password prompt or server-provided keyboard-interactive prompts as needed. Some servers cannot accept a blank user name at all; enter it in **Connection options** for those devices. Standard SSH servers still authenticate the user before opening a shell, while some appliances also show their own login prompts inside the shell.
 

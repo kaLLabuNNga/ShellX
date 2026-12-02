@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('nodebox', {
-  openTabMenu: (sessionId, canRestart) => ipcRenderer.invoke('tab:menu', { sessionId, canRestart }),
+  openTabMenu: (sessionId, canRestart, canSave) => ipcRenderer.invoke('tab:menu', { sessionId, canRestart, canSave }),
   minimizeWindow: () => ipcRenderer.invoke('window:minimize'),
   toggleMaximizeWindow: () => ipcRenderer.invoke('window:toggle-maximize'),
   closeWindow: () => ipcRenderer.invoke('window:close'),
@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('nodebox', {
   saveSavedLoginPassword: (loginId, password) => ipcRenderer.invoke('saved-logins:save-password', { loginId, password }),
   deleteSavedLoginPassword: (loginId) => ipcRenderer.invoke('saved-logins:delete-password', loginId),
   connect: (request) => ipcRenderer.invoke('ssh:connect', request),
+  listSerial: () => ipcRenderer.invoke('serial:list'),
+  connectSerial: request => ipcRenderer.invoke('serial:connect', request),
   connectTelnet: (request) => ipcRenderer.invoke('telnet:connect', request),
   write: (sessionId, data) => ipcRenderer.invoke('ssh:write', { sessionId, data }),
   readClipboardText: () => ipcRenderer.invoke('clipboard:read-text'),

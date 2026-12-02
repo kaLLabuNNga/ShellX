@@ -211,7 +211,7 @@ ipcMain.handle('saved-logins:delete-password', (event, loginId) => {
   return true;
 });
 
-ipcMain.handle('tab:menu', (event, { sessionId, canRestart }) => {
+ipcMain.handle('tab:menu', (event, { sessionId, canRestart, canSave }) => {
   assertLocalSender(event);
   if (!validSessionId(sessionId)) return;
   const item = (label, action, enabled = true) => ({
@@ -220,10 +220,53 @@ ipcMain.handle('tab:menu', (event, { sessionId, canRestart }) => {
   Menu.buildFromTemplate([
     item('Restart session', 'restart', canRestart === true),
     item('Duplicate session', 'duplicate'),
-    item('Save as profile…', 'save'),
+    item('Save as profile…', 'save', canSave !== false),
     { type: 'separator' },
     item('Close session', 'close')
   ]).popup({ window: mainWindow });
+});
+
+ipcMain.handle('serial:list', event => {
+  assertLocalSender(event);
+  return require('serialport').SerialPort.list();
+});
+
+ipcMain.handle('serial:connect', async (event, { sessionId, host, serial }) => {
+  assertLocalSender(event);
+  if (!validSessionId(sessionId) || !/^COM[1-9]\d{0,4}$/i.test(host)) throw new Error('Choose a valid COM port.');
+  const { baudRate, dataBits, stopBits, parity, flow } = serial;
+  if (!Number.isInteger(baudRate) || baudRate < 1 || baudRate > 4000000 ||
+      ![5, 6, 7, 8].includes(dataBits) || ![1, 2].includes(stopBits) ||
+      !['none', 'even', 'odd', 'mark', 'space'].includes(parity) ||
+      !['none', 'hardware', 'software'].includes(flow)) throw new Error('Invalid serial settings.');
+  const { SerialPort } = require('serialport');
+  const { StringDecoder } = require('node:string_decoder');
+  const stream = new SerialPort({ path: host, baudRate, dataBits, stopBits, parity,
+    rtscts: flow === 'hardware', xon: flow === 'software', xoff: flow === 'software', autoOpen: false });
+  const session = { host, port: baudRate, protocol: 'serial', stream, logStream: null,
+    client: { end: () => { if (stream.isOpen) stream.close(() => {}); } } };
+  const decoder = new StringDecoder('utf8');
+  sessions.set(sessionId, session);
+  const emit = (type, details) => { if (!session.detached) sendSessionEvent(sessionId, type, details); };
+  stream.on('data', bytes => {
+    const data = decoder.write(bytes);
+    if (!data) return;
+    session.logStream?.write(data);
+    emit('data', { data });
+  });
+  stream.on('error', error => emit('error', { message: error.message }));
+  stream.on('close', error => {
+    session.logStream?.end(decoder.end());
+    if (sessions.get(sessionId) === session) sessions.delete(sessionId);
+    if (error) emit('error', { message: error.message });
+    else emit('closed');
+  });
+  await new Promise((resolve, reject) => stream.open(error => error ? reject(error) : resolve())).catch(error => {
+    if (sessions.get(sessionId) === session) sessions.delete(sessionId);
+    throw error;
+  });
+  if (session.detached) { session.client.end(); return; }
+  emit('connected', { host, port: baudRate, username: '' });
 });
 
 ipcMain.handle('telnet:connect', (event, request) => {
@@ -522,19 +565,21 @@ ipcMain.handle('ssh:resize', (event, { sessionId, cols, rows }) => {
   const safeCols = Math.min(500, Math.max(20, Number(cols) || 80));
   const safeRows = Math.min(300, Math.max(5, Number(rows) || 24));
   if (session.telnet) session.telnet.windowSize(safeCols, safeRows);
-  else stream.setWindow(safeRows, safeCols, safeRows * 20, safeCols * 9);
+  else if (session.protocol !== 'serial') stream.setWindow(safeRows, safeCols, safeRows * 20, safeCols * 9);
   return true;
 });
 
-ipcMain.handle('ssh:disconnect', (event, { sessionId }) => {
+ipcMain.handle('ssh:disconnect', async (event, { sessionId }) => {
   assertLocalSender(event);
   if (!validSessionId(sessionId)) return false;
   const session = sessions.get(sessionId);
   if (!session) return false;
   session.logStream?.end();
   session.detached = true;
-  session.client.end();
   sessions.delete(sessionId);
+  if (session.protocol === 'serial' && session.stream.isOpen) {
+    await new Promise(resolve => session.stream.close(resolve));
+  } else session.client.end();
   return true;
 });
 

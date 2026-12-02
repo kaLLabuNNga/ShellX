@@ -240,7 +240,7 @@ function renderSessionManager() {
     save.textContent = '＋';
     save.title = 'Save session as profile';
     save.setAttribute('aria-label', `Save ${name.textContent} as profile`);
-    save.disabled = session.status !== 'connected';
+    save.disabled = session.status !== 'connected' || session.protocol === 'serial';
     save.addEventListener('click', () => { void openProfileForm(null, session); });
     const close = document.createElement('button');
     close.className = 'manager-session-close';
@@ -1332,7 +1332,7 @@ function createSessionTab({ id, host, port, username, protocol }) {
   tab.addEventListener('contextmenu', event => {
     event.preventDefault();
     const target = sessions.get(id);
-    if (target) window.nodebox.openTabMenu(id, !target.reconnecting && ['connected', 'error', 'closed'].includes(target.status));
+    if (target) window.nodebox.openTabMenu(id, !target.reconnecting && ['connected', 'error', 'closed'].includes(target.status), target.protocol !== 'serial');
   });
   tab.innerHTML = `<span class="tab-state"></span><span class="tab-label"></span><span class="tab-reconnect hidden" role="button" tabindex="0" title="Reconnect session (R when tab is focused)" aria-label="Reconnect session">↻</span><span class="tab-close" aria-label="Close session">×</span>`;
   tab.querySelector('.tab-label').textContent = host;
@@ -1478,6 +1478,7 @@ function handleAuthInput(session, data) {
 
 async function connect(useSelectedLogin = true, profileSavedLoginId = null) {
   if (connectionInProgress) return;
+  if ($('protocol').value === 'serial') return connectSerial();
   const protocol = $('protocol').value === 'telnet' ? 'telnet' : 'ssh';
   const loginId = useSelectedLogin ? selectedSavedLoginId || null : profileSavedLoginId;
   let telnetLogin = null;
@@ -1543,7 +1544,53 @@ async function connect(useSelectedLogin = true, profileSavedLoginId = null) {
   }
 }
 
+async function refreshSerialPorts() {
+  const select = $('serialPort');
+  const previous = select.value;
+  try {
+    const ports = await window.nodebox.listSerial();
+    select.replaceChildren(new Option(ports.length ? 'Select COM port' : 'No COM ports found', ''),
+      ...ports.map(port => new Option(port.path, port.path)));
+    if (ports.some(port => port.path === previous)) select.value = previous;
+  } catch (error) {
+    select.replaceChildren(new Option('COM ports unavailable', ''));
+    showToast(error.message);
+  }
+}
+
+async function connectSerial() {
+  const host = $('serialPort').value;
+  const baudRate = Number($('serialBaud').value);
+  if (!host) { showToast('Choose a COM port.'); return; }
+  if (!Number.isInteger(baudRate) || baudRate < 1 || baudRate > 4000000) {
+    showToast('Enter a valid baud rate in Connection options.');
+    return;
+  }
+  connectionInProgress = true;
+  const id = crypto.randomUUID();
+  const session = createSessionTab({ id, host, port: baudRate, username: '', protocol: 'serial' });
+  session.connectionRequest = { sessionId: id, host, serial: {
+    baudRate, dataBits: Number($('serialBits').value), stopBits: Number($('serialStop').value),
+    parity: $('serialParity').value, flow: $('serialFlow').value
+  } };
+  try {
+    await connectSessionTransport(session, session.connectionRequest);
+  } catch (error) {
+    if (!sessions.has(id)) return;
+    session.status = 'error';
+    session.statusText = error.message;
+    session.tab.querySelector('.tab-state').classList.add('error');
+    session.terminal.writeln(error.message);
+    showRestartHint(session);
+    renderSessionManager();
+    if (activeSessionId === id) setStatus(error.message, 'error');
+  } finally {
+    connectionInProgress = false;
+  }
+}
+
 function connectSessionTransport(session, request) {
+  if (session.protocol === 'serial') return window.nodebox.connectSerial(request);
   return session.protocol === 'telnet' ? window.nodebox.connectTelnet(request) : window.nodebox.connect(request);
 }
 
@@ -1653,19 +1700,27 @@ $('host').addEventListener('keydown', (event) => {
 
 function updateAuthForm() {
   const type = $('authType').value;
+  const isSerial = $('protocol').value === 'serial';
   const isTelnet = $('protocol').value === 'telnet';
-  $('usernameOption').classList.toggle('hidden', isTelnet);
-  $('authOption').classList.toggle('hidden', isTelnet);
+  $('serialOptions').classList.toggle('hidden', !isSerial);
+  $('portOption').classList.toggle('hidden', isSerial);
+  $('credentialFootnote').classList.toggle('hidden', isSerial);
+  $('usernameOption').classList.toggle('hidden', isSerial || isTelnet);
+  $('authOption').classList.toggle('hidden', isSerial || isTelnet);
   $('telnetNotice').classList.toggle('hidden', !isTelnet);
-  $('passwordOption').classList.toggle('hidden', isTelnet || type !== 'password');
-  $('keyOption').classList.toggle('hidden', isTelnet || type !== 'key');
-  $('passphraseOption').classList.toggle('hidden', isTelnet || type !== 'key' || !selectedKey);
+  $('passwordOption').classList.toggle('hidden', isSerial || isTelnet || type !== 'password');
+  $('keyOption').classList.toggle('hidden', isSerial || isTelnet || type !== 'key');
+  $('passphraseOption').classList.toggle('hidden', isSerial || isTelnet || type !== 'key' || !selectedKey);
   $('keyName').classList.toggle('hidden', !selectedKey || type !== 'key');
 }
 
 function updateProtocolUI() {
   const isTelnet = $('protocol').value === 'telnet';
-  $('savedLoginSelect').disabled = false;
+  const isSerial = $('protocol').value === 'serial';
+  $('host').classList.toggle('hidden', isSerial);
+  $('serialPort').classList.toggle('hidden', !isSerial);
+  $('savedLoginSelect').disabled = isSerial;
+  if (isSerial) void refreshSerialPorts();
   $('protocol').title = isTelnet ? 'Telnet is unencrypted' : 'SSH';
   updateAuthForm();
 }
@@ -1673,6 +1728,17 @@ function updateProtocolUI() {
 $('protocol').addEventListener('change', () => {
   if (['22', '23', ''].includes($('port').value)) $('port').value = $('protocol').value === 'telnet' ? '23' : '22';
   updateProtocolUI();
+});
+
+$('refreshSerial').onclick = refreshSerialPorts;
+$('serialPort').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && $('serialPort').value) {
+    event.preventDefault();
+    void connect();
+  }
+});
+$('serialPort').addEventListener('change', () => {
+  if ($('serialPort').value) void connect();
 });
 
 function openConnectionOptions() {
@@ -2016,7 +2082,7 @@ window.nodebox.onSessionEvent((event) => {
   if (event.type === 'tab-action') {
     if (event.action === 'restart') void reconnectSession(session.id, true);
     if (event.action === 'duplicate') void duplicateSession(session);
-    if (event.action === 'save') void openProfileForm(null, session);
+    if (event.action === 'save' && session.protocol !== 'serial') void openProfileForm(null, session);
     if (event.action === 'close') removeSession(session.id);
     return;
   }
