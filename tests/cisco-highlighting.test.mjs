@@ -9,11 +9,26 @@ function makeLine(text, colored = new Set()) {
 test('highlights Cisco status and errors as complete words', () => {
   const text = 'Interface is up, line protocol is down; 2 errors; warning';
   const found = ciscoMatches(makeLine(text), text.length);
-  assert.deepEqual(found.map(({ x, width }) => text.slice(x, x + width)), ['up', 'down', 'errors', 'warning']);
-  assert.equal(found[0].color, '#6edba5');
-  assert.equal(found[1].color, '#f18585');
-  assert.equal(found[3].color, '#e8c568');
+  assert.deepEqual(found.map(({ x, width }) => text.slice(x, x + width)), ['Interface', 'up', 'down', 'errors', 'warning']);
+  assert.equal(found[1].color, '#6edba5');
+  assert.equal(found[2].color, '#f18585');
+  assert.equal(found[4].color, '#e8c568');
   assert.deepEqual(ciscoMatches(makeLine('startup downtime'), 16), []);
+});
+
+test('highlights Cisco configuration, interfaces, IPv4 and MAC addresses', () => {
+  const text = 'interface GigabitEthernet1/0/1 ip address 192.168.10.1/24 0011.2233.aabb';
+  const found = ciscoMatches(makeLine(text), text.length);
+  assert.deepEqual(found.map(({ x, width }) => text.slice(x, x + width)), ['interface', 'GigabitEthernet1/0/1', 'ip', 'address', '192.168.10.1/24', '0011.2233.aabb']);
+  assert.equal(found[1].color, '#79c9e8');
+  assert.equal(found[4].color, '#e7bf75');
+  assert.equal(found[5].color, '#d8a6ef');
+});
+
+test('rejects invalid IPv4 addresses and does not color parts of interface names twice', () => {
+  const text = '999.168.1.1 Vlan20 err-disabled';
+  const found = ciscoMatches(makeLine(text), text.length);
+  assert.deepEqual(found.map(({ x, width }) => text.slice(x, x + width)), ['Vlan20', 'err-disabled']);
 });
 
 test('does not override a server-assigned foreground color', () => {

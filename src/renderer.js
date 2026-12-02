@@ -38,7 +38,7 @@ let sendToAll = false;
 const sendTargetIds = new Set();
 let railLabelsVisible = false;
 let toolbarLabelsVisible = false;
-let ciscoHighlightingEnabled = localStorage.getItem('nodebox.cisco-highlighting') === 'true';
+let ciscoHighlightingEnabled = localStorage.getItem('nodebox.cisco-highlighting') !== 'false';
 $('ciscoHighlighting').checked = ciscoHighlightingEnabled;
 
 // Keep credentials from a previous renderer session out of the next launch.

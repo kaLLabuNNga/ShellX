@@ -4,7 +4,7 @@ Nodebox is a Windows-first SSH and Telnet terminal client designed for working w
 
 ## Download Nodebox for Windows
 
-**[Download Nodebox v0.1.5 (Windows 64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.1.5/Nodebox-0.1.5-windows-x64.zip)**
+**[Download Nodebox v0.1.6 (Windows 64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.1.6/Nodebox-0.1.6-windows-x64.zip)**
 
 1. Download the ZIP and extract it completely.
 2. Open the extracted folder and start `Nodebox.exe`.
@@ -32,7 +32,7 @@ This is an unsigned preview release. Windows may show a security warning. No Nod
 - Optionally save a profile password in Windows' encrypted credential storage; private key contents are never saved.
 - Store multiple saved logins and select a default login.
 - Automatically copy terminal selections and paste using the right mouse button.
-- Optionally highlight common Cisco CLI status, warning and error messages in Settings.
+- Highlight Cisco CLI status, interface names, addresses and configuration keywords by default; disable highlighting in Settings if preferred.
 
 ## Status and roadmap
 

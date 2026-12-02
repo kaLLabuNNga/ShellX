@@ -1,5 +1,16 @@
-const WORDS = /\b(administratively down|down|failed|failure|errors?|invalid|up|warnings?|err-disabled)\b/gi;
-const COLORS = { up: '#6edba5', warning: '#e8c568', error: '#f18585' };
+// Nodebox's Cisco-oriented rules are independently defined; device colors take precedence.
+const RULES = [
+  { pattern: /\b(?:administratively down|err-disabled|down|failed|failure|errors?|invalid|denied)\b/gi, color: '#f18585' },
+  { pattern: /\b(?:warnings?|disabled|inactive)\b/gi, color: '#e8c568' },
+  { pattern: /\b(?:up|ok|success(?:ful)?|connected|active)\b/gi, color: '#6edba5' },
+  { pattern: /\b(?:[0-9a-f]{4}\.){2}[0-9a-f]{4}\b|\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/gi, color: '#d8a6ef' },
+  { pattern: /\b(?:\d{1,3}\.){3}\d{1,3}(?:\/\d{1,2})?\b/g, color: '#e7bf75', valid: (text) => {
+    const [address, prefix] = text.split('/');
+    return address.split('.').every((part) => Number(part) <= 255) && (prefix === undefined || Number(prefix) <= 32);
+  } },
+  { pattern: /\b(?:HundredGigabitEthernet|FortyGigabitEthernet|TwentyFiveGigE|TenGigabitEthernet|GigabitEthernet|FastEthernet|Ethernet|Port-channel|Loopback|Vlan|Te|Gi|Fa|Eth|Po|Lo)\d+(?:[/.:-]\d+)*\b/gi, color: '#79c9e8' },
+  { pattern: /\b(?:interface|description|hostname|vlan|switchport|trunk|access|shutdown|ip|ipv6|address|route|routing|network|router|neighbor|ospf|bgp|eigrp|spanning-tree|channel-group|port-channel|encapsulation|duplex|speed|mtu|logging|username|password|secret|snmp-server|ntp|access-list|permit|deny)\b/gi, color: '#89bdf0' }
+];
 
 // Match terminal cells rather than modifying the data received from the device.
 export function ciscoMatches(line, columns) {
@@ -12,15 +23,15 @@ export function ciscoMatches(line, columns) {
     for (let index = 0; index < chars.length; index++) cells.push({ column, width: cell.getWidth(), defaultColor: cell.isFgDefault() });
     text += chars;
   }
-  const matches = [];
-  for (const match of text.matchAll(WORDS)) {
+  const matches = [], occupied = new Set();
+  for (const rule of RULES) for (const match of text.matchAll(rule.pattern)) {
+    if (rule.valid && !rule.valid(match[0])) continue;
     const span = cells.slice(match.index, match.index + match[0].length);
-    if (!span.length || span.some((cell) => !cell.defaultColor)) continue;
-    const word = match[0].toLowerCase();
-    const color = word === 'up' ? COLORS.up : word.startsWith('warning') ? COLORS.warning : COLORS.error;
-    matches.push({ x: span[0].column, width: span[span.length - 1].column + span[span.length - 1].width - span[0].column, color });
+    if (!span.length || span.some((cell) => !cell.defaultColor || occupied.has(cell.column))) continue;
+    for (const cell of span) occupied.add(cell.column);
+    matches.push({ x: span[0].column, width: span[span.length - 1].column + span[span.length - 1].width - span[0].column, color: rule.color });
   }
-  return matches;
+  return matches.sort((a, b) => a.x - b.x);
 }
 
 export function createCiscoHighlighter(terminal, initialEnabled) {

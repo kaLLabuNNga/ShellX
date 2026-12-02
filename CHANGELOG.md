@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.6](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.6) — 2026-12-02
+
+### Changed
+
+- Expand optional Cisco terminal highlighting to cover interface names, IPv4 and MAC addresses, configuration keywords, and additional status messages while preserving device-provided colors.
+- Enable Cisco syntax highlighting by default while retaining each user's saved preference.
+- Update the Windows download link for version 0.1.6.
+
 ## [0.1.5](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.5) — 2026-12-02
 
 ### Added
