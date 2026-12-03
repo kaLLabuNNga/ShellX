@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.3.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.3.0) — 2026-12-03
+
+### Added
+
+- Choose a dark or light Nodebox theme with separate terminal color palettes.
+- Configure built-in and custom literal highlighting rules in the Syntax highlighting dialog, and record terminal shortcuts directly from the keyboard.
+
+- Customize terminal fonts, spacing, colors, Cisco highlights, cursor, scrollback, keyboard shortcuts and clipboard behavior in Settings, with a Cisco CLI preview.
+- Improve Cisco table readability with larger monospaced text, magenta interface names, green connected states and amber warnings or unknown media.
+
+- Right-click a saved profile or command to connect or run, edit, duplicate or delete it.
+- Save a tab’s retained terminal output as a UTF-8 text file from its context menu.
+
+### Changed
+
+- Document the permanent location for versioned release and preview packages.
+
+### Fixed
+
+- Apply the selected theme to tab menus, dropdowns, toolbar controls and customization dialogs, and improve terminal text contrast.
+
+### Removed
+
+- Retire the one-time Windows Electron importer.
+
 ## [0.2.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.2.0) — 2026-12-03
 
 ### Added

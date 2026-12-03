@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, clipboard, safeStorage } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, clipboard, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -211,19 +211,17 @@ ipcMain.handle('saved-logins:delete-password', (event, loginId) => {
   return true;
 });
 
-ipcMain.handle('tab:menu', (event, { sessionId, canRestart, canSave }) => {
+ipcMain.handle('terminal:export', async (event, { name, text }) => {
   assertLocalSender(event);
-  if (!validSessionId(sessionId)) return;
-  const item = (label, action, enabled = true) => ({
-    label, enabled, click: () => sendSessionEvent(sessionId, 'tab-action', { action })
+  if (typeof text !== 'string') throw new Error('Invalid terminal output.');
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: 'Save terminal output',
+    defaultPath: /^Nodebox-[a-zA-Z0-9._-]+\.txt$/.test(name) ? name : 'Nodebox-terminal.txt',
+    filters: [{ name: 'Text files', extensions: ['txt'] }]
   });
-  Menu.buildFromTemplate([
-    item('Restart session', 'restart', canRestart === true),
-    item('Duplicate session', 'duplicate'),
-    item('Save as profile…', 'save', canSave !== false),
-    { type: 'separator' },
-    item('Close session', 'close')
-  ]).popup({ window: mainWindow });
+  if (result.canceled || !result.filePath) return false;
+  await fs.promises.writeFile(result.filePath, text, 'utf8');
+  return true;
 });
 
 ipcMain.handle('serial:list', event => {

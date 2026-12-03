@@ -41,6 +41,33 @@ pub async fn pick_key(state: State<'_, Desktop>) -> Result<Value, String> {
     Ok(json!({"id":id,"name":file.file_name()}))
 }
 #[tauri::command]
+pub async fn save_terminal_output(name: String, text: String) -> Result<bool, String> {
+    let filename = if name.starts_with("Nodebox-")
+        && name.ends_with(".txt")
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+    {
+        name.as_str()
+    } else {
+        "Nodebox-terminal.txt"
+    };
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_title("Save terminal output")
+        .add_filter("Text files", &["txt"])
+        .set_file_name(filename)
+        .save_file()
+        .await
+    else {
+        return Ok(false);
+    };
+    file.write(text.as_bytes())
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
 pub fn clipboard_read() -> Result<String, String> {
     arboard::Clipboard::new()
         .and_then(|mut c| c.get_text())

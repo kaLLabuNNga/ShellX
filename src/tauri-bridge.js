@@ -1,12 +1,11 @@
 // Electron supplies window.nodebox through its preload. Tauri uses the same interface.
 if (window.__TAURI__) {
-  const { core, event, menu, window: windows } = window.__TAURI__;
+  const { core, event, window: windows } = window.__TAURI__;
   const current = windows.getCurrentWindow();
   async function invoke(command, args) {
     try { return await core.invoke(command, args); }
     catch (error) { throw new Error(String(error)); }
   }
-  let emitTabAction;
   let listening;
   const connect = (protocol, request) => Promise.resolve(listening).then(() => invoke('connect', { protocol, request }));
   const secret = (group, id, action, password) => invoke('secret', { group, id, action, password });
@@ -15,11 +14,7 @@ if (window.__TAURI__) {
     minimizeWindow: () => current.minimize(),
     toggleMaximizeWindow: () => current.toggleMaximize(),
     closeWindow: () => current.close(),
-    async openTabMenu(sessionId, canRestart, canSave) {
-      const item = (id, text, enabled = true) => ({ id, text, enabled, action: () => emitTabAction({ sessionId, type: 'tab-action', action: id }) });
-      const popup = await menu.Menu.new({ items: [item('restart', 'Restart session', canRestart), item('duplicate', 'Duplicate session'), item('save', 'Save as profile…', canSave), { item: 'Separator' }, item('close', 'Close session')] });
-      try { await popup.popup(); } finally { await popup.close(); }
-    },
+    saveTerminalOutput: (name, text) => invoke('save_terminal_output', { name, text }),
     selectPrivateKey: () => invoke('pick_key'),
     getProfilePassword: id => secret('profile', id, 'get'),
     saveProfilePassword: (id, pw) => secret('profile', id, pw ? 'save' : 'delete', pw),
@@ -45,7 +40,6 @@ if (window.__TAURI__) {
     stopLogging: sessionId => invoke('logging', { sessionId, start: false }),
     openLogFolder: path => invoke('open_log_folder', { path }),
     onSessionEvent(callback) {
-      emitTabAction = callback;
       listening = event.listen('session-event', ({ payload }) => {
         if (payload.type === 'data') {
           let decoder = decoders.get(payload.sessionId);

@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('nodebox', {
-  openTabMenu: (sessionId, canRestart, canSave) => ipcRenderer.invoke('tab:menu', { sessionId, canRestart, canSave }),
+  saveTerminalOutput: (name, text) => ipcRenderer.invoke('terminal:export', { name, text }),
   minimizeWindow: () => ipcRenderer.invoke('window:minimize'),
   toggleMaximizeWindow: () => ipcRenderer.invoke('window:toggle-maximize'),
   closeWindow: () => ipcRenderer.invoke('window:close'),

@@ -1,4 +1,7 @@
 import './tauri-bridge.js';
+import { loadSettings, setupTerminalSettings, shortcutMatches, terminalOptions } from './terminal-settings.mjs';
+import { attachManagerMenu } from './manager-menu.js';
+import { terminalText } from './terminal-text.mjs';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
@@ -46,6 +49,19 @@ let toolbarLabelsVisible = false;
 let ciscoHighlightingEnabled = localStorage.getItem('nodebox.cisco-highlighting') !== 'false';
 $('ciscoHighlighting').checked = ciscoHighlightingEnabled;
 
+const preferences = loadSettings(localStorage);
+function applyTerminalPreferences() {
+  ciscoHighlightingEnabled = localStorage.getItem('nodebox.cisco-highlighting') !== 'false';
+  $('terminals').style.setProperty('--surface-deep', preferences.background);
+  for (const session of sessions.values()) {
+    session.terminal.options = terminalOptions(preferences);
+    session.ciscoHighlighter.setEnabled(ciscoHighlightingEnabled);
+  }
+  scheduleActiveTerminalFit();
+}
+setupTerminalSettings(preferences, applyTerminalPreferences);
+$('terminals').style.setProperty('--surface-deep', preferences.background);
+
 // Keep credentials from a previous renderer session out of the next launch.
 $('host').value = '';
 $('port').value = '22';
@@ -62,36 +78,8 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove('visible'), 3600);
 }
 
-if (window.__TAURI__ && navigator.userAgent.includes('Windows')) {
-  $('migrationGroup').classList.remove('hidden');
-  $('importElectron').addEventListener('click', async () => {
-    const status = $('migrationStatus');
-    if (sessions.size) { status.textContent = 'Close your terminal tabs before importing.'; return; }
-    $('importElectron').disabled = true;
-    try {
-      const { settings, unavailable } = await window.__TAURI__.core.invoke('import_electron');
-      const lists = new Set(['profiles', 'commands', 'saved-logins', 'profile-folders', 'command-folders']);
-      for (const [key, value] of Object.entries(settings)) {
-        const previous = localStorage.getItem(key);
-        if (previous === null) localStorage.setItem(key, value);
-        else if (lists.has(key.slice('nodebox.'.length))) {
-          const existing = JSON.parse(previous);
-          const ids = new Set(existing.map(item => item.id));
-          localStorage.setItem(key, JSON.stringify([...existing, ...JSON.parse(value).filter(item => !ids.has(item.id))]));
-        }
-      }
-      const message = unavailable ? `Imported. Please re-enter ${unavailable} saved password(s).` : 'Electron data imported.';
-      if (sessions.size) status.textContent = message + ' Restart Nodebox to load your settings.';
-      else { sessionStorage.setItem('nodebox.import-result', message); location.reload(); }
-    } catch (error) { status.textContent = String(error); }
-    finally { $('importElectron').disabled = false; }
-  });
-  const result = sessionStorage.getItem('nodebox.import-result');
-  if (result) { sessionStorage.removeItem('nodebox.import-result'); showToast(result); }
-}
-
 function showRestartHint(session) {
-  session.terminal.writeln('\x1b[36mPress R to reconnect, or click ↻ in the tab.\x1b[0m');
+  session.terminal.writeln(`\x1b[36mPress ${preferences.restartKey} to reconnect, or click ↻ in the tab.\x1b[0m`);
 }
 
 function updateMaximizeButton(isMaximized) {
@@ -559,6 +547,7 @@ function createProfileItem(profile, depth = 0) {
   });
   actions.append(edit, duplicate, remove);
   row.append(connect, actions);
+  attachManagerMenu(row, [['Connect', connect], ['Edit', edit], ['Duplicate', duplicate], ['Delete', remove]]);
   return row;
 }
 
@@ -997,6 +986,7 @@ function renderCommandManager() {
     });
     actions.append(edit, duplicate, remove);
     row.append(send, actions);
+    attachManagerMenu(row, [['Run', send], ['Edit', edit], ['Duplicate', duplicate], ['Delete', remove]]);
     list.append(row);
   };
   for (const command of commands.filter((item) => !commandFolders.some((folder) => folder.id === item.folderId) && matches(item))) appendCommand(command);
@@ -1079,7 +1069,7 @@ function findMatch(backwards = false, incremental = false) {
 }
 
 document.addEventListener('keydown', event => {
-  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'f' || !activeSession()) return;
+  if (!shortcutMatches(event, preferences.findKey) || !activeSession() || document.querySelector('dialog[open]') || event.target.closest?.('input,textarea,select') && !event.target.matches('.xterm-helper-textarea')) return;
   if (document.querySelector('[role="dialog"]:not(.hidden)')?.getClientRects().length) return;
   event.preventDefault();
   event.stopPropagation();
@@ -1358,12 +1348,17 @@ function createSessionTab({ id, host, port, username, protocol }) {
   tab.className = 'tab';
   tab.type = 'button';
   tab.addEventListener('mousedown', event => { if (event.button === 2) event.preventDefault(); });
-  tab.addEventListener('contextmenu', event => {
-    event.preventDefault();
-    const target = sessions.get(id);
-    if (target) window.nodebox.openTabMenu(id, !target.reconnecting && ['connected', 'error', 'closed'].includes(target.status), target.protocol !== 'serial');
+  attachManagerMenu(tab, () => {
+    const session = sessions.get(id);
+    return [
+      ['Restart session', () => reconnectSession(id, true), !session.reconnecting && ['connected','error','closed'].includes(session.status)],
+      ['Duplicate session', () => duplicateSession(session)],
+      ['Save as profile…', () => openProfileForm(null, session), session.protocol !== 'serial'],
+      ['Save terminal output…', () => exportTerminal(session)],
+      ['Close session', () => removeSession(id)]
+    ];
   });
-  tab.innerHTML = `<span class="tab-state"></span><span class="tab-label"></span><span class="tab-reconnect hidden" role="button" tabindex="0" title="Reconnect session (R when tab is focused)" aria-label="Reconnect session">↻</span><span class="tab-close" aria-label="Close session">×</span>`;
+  tab.innerHTML = `<span class="tab-state"></span><span class="tab-label"></span><span class="tab-reconnect hidden" role="button" tabindex="0" title="Reconnect session" aria-label="Reconnect session">↻</span><span class="tab-close" aria-label="Close session">×</span>`;
   tab.querySelector('.tab-label').textContent = host;
   tab.addEventListener('click', (event) => {
     if (event.target.closest('.tab-reconnect')) { void reconnectSession(id); return; }
@@ -1371,7 +1366,7 @@ function createSessionTab({ id, host, port, username, protocol }) {
     selectSession(id);
   });
   tab.addEventListener('keydown', (event) => {
-    if (event.key.toLowerCase() !== 'r' || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.target !== tab) return;
+    if (!shortcutMatches(event, preferences.restartKey) || event.repeat || event.target !== tab) return;
     const current = sessions.get(id);
     if (!current || !['error', 'closed'].includes(current.status) || current.reconnecting) return;
     event.preventDefault();
@@ -1388,13 +1383,8 @@ function createSessionTab({ id, host, port, username, protocol }) {
 
   const terminal = new Terminal({
     allowProposedApi: true,
-    cursorBlink: true,
     convertEol: false,
-    fontFamily: 'Cascadia Code, Consolas, monospace',
-    fontSize: 13,
-    lineHeight: 1.35,
-    scrollback: 10000,
-    theme: { background: '#0c1116', foreground: '#d0d8e3', cursor: '#9fe0bd', selectionBackground: '#3c526d', overviewRulerBorder: '#0c1116', scrollbarSliderBackground: '#50617499', scrollbarSliderHoverBackground: '#71869bdd', scrollbarSliderActiveBackground: '#93abc4' }
+    ...terminalOptions(preferences)
   });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
@@ -1407,8 +1397,28 @@ function createSessionTab({ id, host, port, username, protocol }) {
   screen.className = 'pane-screen';
   pane.append(screen);
   terminal.open(screen);
-  const ciscoHighlighter = createCiscoHighlighter(terminal, ciscoHighlightingEnabled);
+  const ciscoHighlighter = createCiscoHighlighter(terminal, ciscoHighlightingEnabled, preferences);
+  function copySelection() {
+    const text = terminal.getSelection();
+    if (text) window.nodebox.writeClipboardText(text).catch(error => showToast(`Could not copy selection: ${error.message}`));
+  }
+  async function pasteClipboard() {
+    const current = sessions.get(id);
+    if (!current || (current.status !== 'connected' && !current.authPrompt)) return;
+    try {
+      const text = await window.nodebox.readClipboardText();
+      if (text && sessions.get(id) === current) terminal.paste(text);
+    } catch (error) { showToast(`Could not paste from the clipboard: ${error.message}`); }
+  }
   terminal.attachCustomKeyEventHandler((event) => {
+    if (shortcutMatches(event, preferences.copyKey) || shortcutMatches(event, preferences.pasteKey)) {
+      event.preventDefault();
+      if (event.type === 'keydown' && !event.repeat) {
+        if (shortcutMatches(event, preferences.copyKey)) copySelection();
+        else void pasteClipboard();
+      }
+      return false;
+    }
     const current = sessions.get(id);
     if (event.type === 'keydown' && event.key === 'Enter' && !event.ctrlKey && !event.altKey && !event.metaKey && current && (current.status === 'connected' || current.authPrompt)) {
       current.terminal.scrollToBottom();
@@ -1418,7 +1428,7 @@ function createSessionTab({ id, host, port, username, protocol }) {
         }
       }
     }
-    if (event.type === 'keydown' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === 'r' && current && ['error', 'closed'].includes(current.status) && !current.reconnecting && !current.authPrompt) {
+    if (event.type === 'keydown' && !event.repeat && shortcutMatches(event, preferences.restartKey) && current && ['error', 'closed'].includes(current.status) && !current.reconnecting && !current.authPrompt) {
       event.preventDefault();
       void reconnectSession(id);
       return false;
@@ -1429,25 +1439,11 @@ function createSessionTab({ id, host, port, username, protocol }) {
     if (activeSessionId !== id) selectSession(id);
   });
   pane.addEventListener('mouseup', (event) => {
-    if (event.button !== 0) return;
-    queueMicrotask(() => {
-      const selectedText = terminal.getSelection();
-      if (!selectedText) return;
-      window.nodebox.writeClipboardText(selectedText).catch((error) => {
-        showToast(`Could not copy the terminal selection: ${error.message}`);
-      });
-    });
+    if (event.button === 0 && preferences.autoCopy) queueMicrotask(copySelection);
   });
   pane.addEventListener('contextmenu', async (event) => {
     event.preventDefault();
-    const current = sessions.get(id);
-    if (!current || (current.status !== 'connected' && !current.authPrompt)) return;
-    try {
-      const text = await window.nodebox.readClipboardText();
-      if (text) current.terminal.paste(text);
-    } catch (error) {
-      showToast(`Could not paste from the clipboard: ${error.message}`);
-    }
+    if (preferences.rightPaste) await pasteClipboard();
   });
   terminal.onData((data) => {
     const current = sessions.get(id);
@@ -1884,11 +1880,6 @@ $('showToolbarLabels').addEventListener('change', () => {
   localStorage.setItem('nodebox.toolbar-labels', String(toolbarLabelsVisible));
   updateToolbarLabels();
 });
-$('ciscoHighlighting').addEventListener('change', () => {
-  ciscoHighlightingEnabled = $('ciscoHighlighting').checked;
-  localStorage.setItem('nodebox.cisco-highlighting', String(ciscoHighlightingEnabled));
-  for (const session of sessions.values()) session.ciscoHighlighter.setEnabled(ciscoHighlightingEnabled);
-});
 $('openCommands').addEventListener('click', () => {
   if (managerOpen && activeManager === 'commands') managerOpen = false;
   else { managerOpen = true; activeManager = 'commands'; }
@@ -2105,16 +2096,17 @@ $('logging').addEventListener('click', async () => {
   } catch (error) { showToast(error.message); }
 });
 
+function exportTerminal(session) {
+  const host = session.host.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  window.nodebox.saveTerminalOutput(`Nodebox-${host}-${stamp}.txt`, terminalText(session.terminal))
+    .then(saved => { if (saved) showToast('Terminal output saved.'); })
+    .catch(error => showToast(`Could not save terminal output: ${error.message}`));
+}
+
 window.nodebox.onSessionEvent((event) => {
   const session = sessions.get(event.sessionId);
   if (!session) return;
-  if (event.type === 'tab-action') {
-    if (event.action === 'restart') void reconnectSession(session.id, true);
-    if (event.action === 'duplicate') void duplicateSession(session);
-    if (event.action === 'save' && session.protocol !== 'serial') void openProfileForm(null, session);
-    if (event.action === 'close') removeSession(session.id);
-    return;
-  }
   if (event.type === 'data') session.terminal.write(event.data);
   if (event.type === 'connected') {
     session.status = 'connected';

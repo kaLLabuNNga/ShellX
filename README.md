@@ -4,11 +4,10 @@ Nodebox is a Windows-first SSH, Telnet and serial terminal client designed for w
 
 ## Download Nodebox for Windows
 
-**[Download Nodebox v0.2.0 (Windows 64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.2.0/Nodebox-0.2.0-windows-x64.zip)**
+**[Download Nodebox v0.3.0 (Windows 64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.3.0/Nodebox-0.3.0-windows-x64.zip)**
 
 1. Download the ZIP and extract it completely.
 2. Open the extracted folder and start `Nodebox.exe`. The app uses the Microsoft Edge WebView2 Runtime.
-3. If upgrading from Electron, close the older app and choose **Settings → Import from Electron** in the new version.
 
 This is an unsigned preview release. Windows may show a security warning. No Node.js installation is needed to run the downloaded app. For release notes and other versions, see [Releases](https://github.com/kaLLabuNNga/nodebox/releases).
 
@@ -33,6 +32,7 @@ This is an unsigned preview release. Windows may show a security warning. No Nod
 - Optionally save a profile password in Windows' encrypted credential storage; private key contents are never saved.
 - Store multiple saved logins and select a default login.
 - Automatically copy terminal selections and paste using the right mouse button.
+- Adjust the terminal font, size, spacing, colors, cursor, scrollback, keyboard shortcuts and clipboard behavior under **Settings → Terminal customization**. Preview the colors on a Cisco interface table before saving.
 - Highlight Cisco CLI status, interface names, addresses and configuration keywords by default; disable highlighting in Settings if preferred.
 
 ## Status and roadmap
@@ -66,7 +66,9 @@ pnpm install --frozen-lockfile
 pnpm run package:win
 ```
 
-Open `Nodebox.exe` in the folder printed by the build. Windows needs the Microsoft Edge WebView2 Runtime. To migrate your existing data, close the Electron client and all terminal tabs in the new client, then choose **Settings → Import from Electron** under the same Windows account. The import merges missing profiles, folders, commands and saved logins. Existing entries take precedence. Re-enter any passwords the importer reports as unavailable.
+Open `Nodebox.exe` in the folder printed by the build. Windows needs the Microsoft Edge WebView2 Runtime.
+
+Choose **Dark** or **Light** in Settings. Use **Syntax highlighting** to edit the built-in colors and add case-insensitive literal matches. To change a terminal shortcut, click its binding in **Terminal customization** and press the desired key combination.
 
 ## Feedback and issues
 

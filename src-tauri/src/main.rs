@@ -1,7 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod desktop;
-mod migration;
 mod session;
 mod ssh;
 mod wire;
@@ -22,7 +21,7 @@ fn main() {
             desktop::clipboard_write,
             desktop::secret,
             desktop::pick_key,
-            migration::import_electron,
+            desktop::save_terminal_output,
             desktop::open_log_folder
         ])
         .run(tauri::generate_context!())

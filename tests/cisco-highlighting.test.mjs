@@ -10,9 +10,9 @@ test('highlights Cisco status and errors as complete words', () => {
   const text = 'Interface is up, line protocol is down; 2 errors; warning';
   const found = ciscoMatches(makeLine(text), text.length);
   assert.deepEqual(found.map(({ x, width }) => text.slice(x, x + width)), ['Interface', 'up', 'down', 'errors', 'warning']);
-  assert.equal(found[1].color, '#6edba5');
-  assert.equal(found[2].color, '#f18585');
-  assert.equal(found[4].color, '#e8c568');
+  assert.equal(found[1].color, '#38f590');
+  assert.equal(found[2].color, '#ff7979');
+  assert.equal(found[4].color, '#ffdb55');
   assert.deepEqual(ciscoMatches(makeLine('startup downtime'), 16), []);
 });
 
@@ -20,15 +20,23 @@ test('highlights Cisco configuration, interfaces, IPv4 and MAC addresses', () =>
   const text = 'interface GigabitEthernet1/0/1 ip address 192.168.10.1/24 0011.2233.aabb';
   const found = ciscoMatches(makeLine(text), text.length);
   assert.deepEqual(found.map(({ x, width }) => text.slice(x, x + width)), ['interface', 'GigabitEthernet1/0/1', 'ip', 'address', '192.168.10.1/24', '0011.2233.aabb']);
-  assert.equal(found[1].color, '#79c9e8');
-  assert.equal(found[4].color, '#e7bf75');
-  assert.equal(found[5].color, '#d8a6ef');
+  assert.equal(found[1].color, '#ff73fa');
+  assert.equal(found[4].color, '#ffcd80');
+  assert.equal(found[5].color, '#dca8ff');
 });
 
 test('rejects invalid IPv4 addresses and does not color parts of interface names twice', () => {
   const text = '999.168.1.1 Vlan20 err-disabled';
   const found = ciscoMatches(makeLine(text), text.length);
   assert.deepEqual(found.map(({ x, width }) => text.slice(x, x + width)), ['Vlan20', 'err-disabled']);
+});
+
+test('distinguishes Cisco interface status columns using the selected palette', () => {
+  const text = 'Gi1/0/4  notconnect  5  auto  auto  unknown';
+  const matches = ciscoMatches(makeLine(text), text.length, { port: '#ee88ff', warning: '#ffee33' });
+  assert.deepEqual(matches.map(m => [text.slice(m.x, m.x + m.width), m.color]), [
+    ['Gi1/0/4', '#ee88ff'], ['unknown', '#ffee33']
+  ]);
 });
 
 test('does not override a server-assigned foreground color', () => {
@@ -51,4 +59,13 @@ test('updates visible decorations and removes them when disabled', async () => {
   highlighter.setEnabled(false);
   assert.equal(disposed.length, 1);
   highlighter.dispose();
+});
+
+test('custom matches are literal, case insensitive and take precedence over built-in rules', () => {
+  const text = 'UP[1] up. upx UP[1]';
+  const palette = {positive:'#00ff00', customRules:[
+    {text:'up[1]',color:'#004488'}, {text:'Up.',color:'#ff8800'}, {text:'UP',color:'#123456'}
+  ]};
+  const found = ciscoMatches(makeLine(text,new Set([15])),text.length,palette);
+  assert.deepEqual(found.map(m=>[m.x,m.width,m.color]),[[0,5,'#004488'],[6,3,'#ff8800'],[10,2,'#123456']]);
 });

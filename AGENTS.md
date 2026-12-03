@@ -7,6 +7,11 @@
 - Include relevant development, build, and documentation changes as well as user-facing changes. Avoid duplicate entries and do not claim changes were tested or released when they were not.
 - Keep previous release sections intact. When preparing a release, move the applicable unreleased entries into a section for that version and date; do not create or publish a release unless requested.
 
+## Release location
+
+- Always place every local release and test build delivered to the user in a versioned subfolder of the project-root `releases` directory. In the maintainer checkout this is `C:\Users\tinok\Documents\GitHub\nodebox\releases`. Keep this location fixed across tooling and runtime changes.
+- Link to the executable or archive in that folder when delivering a build. Use a separate preview subfolder for unreleased changes to an already published version.
+
 ## Update command
 
 When the user sends a message consisting only of `update` (case-insensitive), treat it as a request to synchronize this repository with GitHub and publish the current version as a GitHub release. Follow the changelog instructions above, inspect the local and remote state, choose an appropriate new version if needed, build and test the release, commit and push the intended changes, and upload the release and its Windows download. Verify the result and report any blockers. Preserve unrelated work and do not overwrite existing release assets.

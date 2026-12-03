@@ -28,7 +28,6 @@ async function test() {
   const privateKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' });
   const fingerprint = 'SHA256:' + createHash('sha256').update(utils.parseKey(privateKey).getPublicSSH()).digest('base64').replace(/=+$/, '');
   const password = randomUUID();
-  const loginId = randomUUID();
   const ssh = new Server({ hostKeys: [privateKey] }, client => {
     client.on('error', () => {});
     client.on('authentication', auth => {
@@ -53,27 +52,6 @@ async function test() {
     await new Promise(resolve => portProbe.close(resolve));
     const profileDir = path.join(temp, 'nodebox');
     await fs.mkdir(profileDir);
-    await fs.writeFile(path.join(temp, 'fixture.html'), '<title>Migration fixture</title>');
-    const fixture = path.join(temp, 'fixture.cjs');
-    await fs.writeFile(fixture, `
-      const { app, BrowserWindow, safeStorage } = require('electron');
-      const path = require('node:path');
-      const fs = require('node:fs/promises');
-      app.setPath('userData', process.env.NODEBOX_FIXTURE_PROFILE);
-      app.whenReady().then(async () => {
-        const win = new BrowserWindow({ show: false });
-        await win.loadFile(path.join(__dirname, 'fixture.html'));
-        const id = process.env.NODEBOX_FIXTURE_LOGIN;
-        const login = JSON.stringify([{ id, name:'Migration fixture', username:'fixture' }]);
-        await win.webContents.executeJavaScript('localStorage.setItem("nodebox.saved-logins",' + JSON.stringify(login) + ')');
-        win.webContents.session.flushStorageData();
-        await fs.writeFile(path.join(app.getPath('userData'),'profile-secrets.json'), JSON.stringify({['saved-login:'+id]:safeStorage.encryptString(process.env.NODEBOX_FIXTURE_SECRET).toString('base64')}));
-        app.quit();
-      }).catch(() => app.exit(1));
-    `);
-    const maker = spawn(require('electron'), [fixture], { windowsHide: true,
-      env: { ...process.env, NODEBOX_FIXTURE_PROFILE:profileDir, NODEBOX_FIXTURE_SECRET:password, NODEBOX_FIXTURE_LOGIN:loginId } });
-    assert.equal(await new Promise((resolve,reject) => maker.once('exit',resolve).once('error',reject)), 0, 'Electron fixture creation');
     await fs.writeFile(path.join(temp, 'nodebox', 'known-hosts.json'), JSON.stringify({['127.0.0.1:' + sshPort]: fingerprint}));
     child = spawn(path.resolve(process.argv[2] || path.join(__dirname, '../src-tauri/target/release/nodebox-desktop.exe')), [], {
       windowsHide: true,
@@ -105,15 +83,47 @@ async function test() {
       if (response.error || response.result.exceptionDetails) throw new Error(response.result?.exceptionDetails?.exception?.description || 'WebView evaluation failed');
       return response.result.result.value;
     }
-    await until(() => evaluate('Boolean(window.nodebox && document.querySelector("#host"))'), 'Nodebox UI');
-    await evaluate('document.querySelector("#importElectron").click();true');
+    await until(() => evaluate('Boolean(window.nodebox && document.querySelector("#openTerminalSettings")?.onclick)'), 'Nodebox UI');
+    await evaluate('localStorage.setItem("nodebox.profiles",JSON.stringify([{id:crypto.randomUUID(),name:"Test router",host:"localhost",port:22}]));localStorage.setItem("nodebox.commands",JSON.stringify([{id:crypto.randomUUID(),name:"Version",command:"show version"}]));true');
+    await evaluate('document.querySelector("#openTerminalSettings").click();true');
+    const customize = async (name, value) => evaluate(`(() => {
+      const field = document.querySelector('#terminalSettings [name=' + ${JSON.stringify(name)} + ']');
+      field.value = ${JSON.stringify(value)};
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+      return getComputedStyle(document.querySelector('#terminalSettings pre')).fontSize;
+    })()`);
+    assert.equal(await customize('fontSize','18'), '18px');
+    await evaluate('document.querySelector("[name=findKey]").click();document.querySelector("[name=findKey]").dispatchEvent(new KeyboardEvent("keydown",{key:"k",altKey:true,shiftKey:true,bubbles:true,cancelable:true}));true');
+    await evaluate('document.querySelector("#terminalSettings form").requestSubmit();true');
+    await evaluate('window.beforeReload=true;setTimeout(()=>location.reload(),0);true');
     await until(async () => {
-      try { return await evaluate('Boolean(localStorage.getItem("nodebox.saved-logins"))'); } catch { return false; }
-    }, 'saved login migration');
-    try {
-      assert.equal(await evaluate('window.nodebox.getSavedLoginPassword(' + JSON.stringify(loginId) + ').then(v=>v===' + JSON.stringify(password) + ')'), true);
-    } finally { await evaluate('window.nodebox.deleteSavedLoginPassword(' + JSON.stringify(loginId) + ')'); }
-    console.log('Electron profile and protected password import passed.');
+      try { return await evaluate('!window.beforeReload && document.querySelector("#openTerminalSettings")?.onclick && !document.querySelector("#terminalSettings").open && !!window.nodebox'); } catch { return false; }
+    }, 'terminal settings reload');
+    await evaluate('document.querySelector("#openTerminalSettings").click();true');
+    assert.equal(await evaluate('document.querySelector("#terminalSettings [name=fontSize]").value'), '18');
+    await evaluate('document.querySelector("#terminalSettings [data-reset]").click();document.querySelector("#terminalSettings [data-cancel]").click();true');
+    console.log('Terminal settings preview, persistence and cancellation passed.');
+    await evaluate('let theme=document.querySelector("#nodeboxTheme");theme.value="light";theme.dispatchEvent(new Event("change"));true');
+    assert.equal(await evaluate('getComputedStyle(document.querySelector("#app")).backgroundColor'), 'rgb(255, 255, 255)');
+    await evaluate('document.querySelector("#openSyntaxSettings").click();document.querySelector("#addMatch").click();document.querySelector("#customMatches input").value="Uplink [A]";document.querySelector("#syntaxSettings form").requestSubmit();true');
+    assert.equal(await evaluate('JSON.parse(localStorage.getItem("nodebox.terminal-settings")).customRules[0].text'), 'Uplink [A]');
+    assert.equal(await evaluate('document.getElementById("importElectron")'), null);
+    assert.ok(await evaluate('[".topbar","#terminalSettings","#syntaxSettings",".options-button","#nodeboxTheme"].every(selector=>parseInt(getComputedStyle(document.querySelector(selector)).backgroundColor.match(/[0-9]+/)[0])>210)'));
+    console.log('Light theme, shortcut recording and custom syntax editor passed.');
+    for (const [selector, first] of [['#profileList .profile-item','Connect'], ['#commandList .command-item','Run']]) {
+      if (first === 'Run') await evaluate('document.querySelector("#openCommands").click()');
+      const labels = await evaluate(`(() => {
+        const row = document.querySelector(${JSON.stringify(selector)});
+        const prevented = !row.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true,cancelable:true}));
+        if (!prevented) throw new Error('WebView menu was not suppressed');
+        const items = [...document.querySelectorAll('.manager-context-menu:popover-open button')];
+        items.find(b => b.textContent === 'Duplicate').click();
+        return items.map(b => b.textContent);
+      })()`);
+      assert.deepEqual(labels, [first,'Edit','Duplicate','Delete']);
+      await until(() => evaluate('document.querySelectorAll(' + JSON.stringify(selector) + ').length === 2'), 'duplicate from menu');
+    }
+    console.log('Saved profile and command context menus passed.');
     const ports = await evaluate('window.nodebox.listSerial()');
     assert.ok(Array.isArray(ports) && ports.every(p => typeof p.path === 'string'));
     console.log('Serial enumeration passed (' + ports.length + ' ports).');
@@ -123,11 +133,20 @@ async function test() {
       await evaluate('(async()=>{window.smokeOutput=""; window.smokeOff=await window.__TAURI__.event.listen("session-event",({payload})=>{ if(payload.type==="connected")window.smokeId=payload.sessionId; if(payload.type==="data")window.smokeOutput+=new TextDecoder().decode(Uint8Array.from(payload.bytes)); });return true;})()');
       await evaluate('document.querySelector("#protocol").value=' + JSON.stringify(protocol) + ';document.querySelector("#protocol").dispatchEvent(new Event("change"));document.querySelector("#host").value="127.0.0.1";document.querySelector("#port").value=' + port + ';document.querySelector("#username").value="fixture";document.querySelector("#authType").value="password";document.querySelector("#password").value=' + JSON.stringify(password) + ';document.querySelector("#host").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));true');
       await until(() => evaluate('document.querySelector("#statusText").textContent.includes(' + JSON.stringify(':' + port) + ') && document.querySelector("#statusText").textContent.startsWith("Connected")'), protocol + ' login');
+      assert.equal(await evaluate('getComputedStyle(document.querySelector(".terminal-pane.active .xterm-rows")).fontSize'), '18px');
+      await evaluate('document.dispatchEvent(new KeyboardEvent("keydown",{key:"k",altKey:true,shiftKey:true,bubbles:true}));true');
+      assert.ok(await evaluate('!document.querySelector("#terminalFind").classList.contains("hidden")'));
+      await evaluate('document.querySelector("#findClose").click();true');
       const id = await evaluate('window.smokeId');
       assert.ok(id, 'active session ID');
       const sample = 'Nodebox-é-' + randomUUID();
       await evaluate('window.nodebox.write(' + JSON.stringify(id) + ',' + JSON.stringify(sample) + ')');
       await until(() => evaluate('window.smokeOutput.includes(' + JSON.stringify(sample) + ')'), protocol + ' terminal echo');
+      await evaluate('window.nodebox.saveTerminalOutput=async(name,text)=>{window.lastExport={name,text};return true};true');
+      await until(async () => {
+        await evaluate('document.querySelector(".tab.active").dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));[...document.querySelectorAll(".manager-context-menu:popover-open button")].find(b=>b.textContent==="Save terminal output…").click();true');
+        return evaluate('window.lastExport?.name.endsWith(".txt") && window.lastExport.text.includes(' + JSON.stringify(sample) + ')');
+      }, 'terminal text export');
       await evaluate('window.smokeOff();window.nodebox.disconnect(' + JSON.stringify(id) + ')');
       console.log(protocol.toUpperCase() + ' UI login and UTF-8 round trip passed.');
     }
