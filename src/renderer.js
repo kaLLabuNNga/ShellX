@@ -9,6 +9,8 @@ import '@xterm/xterm/css/xterm.css';
 import './styles.css';
 import { createCiscoHighlighter } from './cisco-highlighting.mjs';
 
+window.addEventListener('contextmenu', event => event.preventDefault(), { capture: true });
+
 const $ = (id) => document.getElementById(id);
 const sessions = new Map();
 const profileAuthTypes = new Set(['interactive', 'agent', 'password', 'key']);
@@ -34,7 +36,7 @@ let editingSavedLoginId = null;
 let editingSavedLoginHasPassword = false;
 let selectedSavedLoginId = loadSavedLoginSelection();
 let selectedFolderId = null;
-let pendingProfileConnection = false;
+let pendingProfileConnection = null;
 let editingProfileHasPassword = false;
 let terminalFitFrame = null;
 let connectionInProgress = false;
@@ -805,11 +807,10 @@ function deleteFolder(folder) {
 }
 
 async function connectProfile(profile) {
-  $('host').value = profile.host;
   $('protocol').value = profile.protocol || 'ssh';
   $('port').value = String(profile.port);
   updateProtocolUI();
-  if (profile.protocol === 'telnet') { connect(false, profile.savedLoginId || null); return; }
+  if (profile.protocol === 'telnet') { connect(profile); return; }
   if (profile.savedLoginId) {
     const login = savedLogins.find((item) => item.id === profile.savedLoginId);
     const password = login ? await window.nodebox.getSavedLoginPassword(login.id).catch(() => null) : null;
@@ -818,7 +819,7 @@ async function connectProfile(profile) {
     $('password').value = password;
     $('authType').value = 'password';
     updateAuthForm();
-    connect(false, profile.savedLoginId);
+    connect(profile);
     return;
   }
   $('username').value = profile.username;
@@ -828,21 +829,21 @@ async function connectProfile(profile) {
     const savedPassword = await window.nodebox.getProfilePassword(profile.id).catch(() => null);
     if (savedPassword) {
       $('password').value = savedPassword;
-      connect(false);
+      connect(profile);
       return;
     }
-    pendingProfileConnection = true;
+    pendingProfileConnection = profile;
     openConnectionOptions();
     showToast('Enter the password and select Done to connect.');
     return;
   }
   if (profile.authType === 'key') {
-    pendingProfileConnection = true;
+    pendingProfileConnection = profile;
     openConnectionOptions();
     showToast(`Enter the ${profile.authType === 'password' ? 'password' : 'private key'} and select Done to connect.`);
     return;
   }
-  connect(false);
+  connect(profile);
 }
 
 function updateProfilePasswordForm() {
@@ -1501,11 +1502,12 @@ function handleAuthInput(session, data) {
   }
 }
 
-async function connect(useSelectedLogin = true, profileSavedLoginId = null) {
+async function connect(profile = null) {
   if (connectionInProgress) return;
   if ($('protocol').value === 'serial') return connectSerial();
   const protocol = $('protocol').value === 'telnet' ? 'telnet' : 'ssh';
-  const loginId = useSelectedLogin ? selectedSavedLoginId || null : profileSavedLoginId;
+  const host = profile ? profile.host : $('host').value.trim();
+  const loginId = (profile ? profile.savedLoginId : selectedSavedLoginId) || null;
   let telnetLogin = null;
   if (protocol === 'telnet' && loginId) {
     const login = savedLogins.find((item) => item.id === loginId);
@@ -1514,7 +1516,7 @@ async function connect(useSelectedLogin = true, profileSavedLoginId = null) {
     if (/[\r\n]/.test(login.username + password)) { showToast('Telnet login details must not contain line breaks.'); return; }
     telnetLogin = { username: login.username, password };
   }
-  if (protocol === 'ssh' && useSelectedLogin && selectedSavedLoginId) {
+  if (protocol === 'ssh' && !profile && selectedSavedLoginId) {
     const login = savedLogins.find((item) => item.id === selectedSavedLoginId);
     const password = login ? await window.nodebox.getSavedLoginPassword(login.id).catch(() => null) : null;
     if (!login || !password) {
@@ -1526,7 +1528,6 @@ async function connect(useSelectedLogin = true, profileSavedLoginId = null) {
     $('authType').value = 'password';
     updateAuthForm();
   }
-  const host = $('host').value.trim();
   const port = Number($('port').value || (protocol === 'telnet' ? 23 : 22));
   const username = protocol === 'ssh' ? $('username').value.trim() : telnetLogin?.username || '';
   const authType = protocol === 'ssh' ? $('authType').value : 'interactive';
@@ -1538,6 +1539,7 @@ async function connect(useSelectedLogin = true, profileSavedLoginId = null) {
   connectionInProgress = true;
   const id = crypto.randomUUID();
   const session = createSessionTab({ id, host, port, username, protocol });
+  if (!profile && $('host').value.trim() === host) $('host').value = '';
   session.savedLoginId = loginId;
   session.connectionRequest = {
     sessionId: id, host, port, username, authType,
@@ -1717,6 +1719,7 @@ async function reconnectSession(sessionId, allowConnected = false) {
   }
 }
 
+$('quickConnect').addEventListener('click', () => { void connect(); });
 $('host').addEventListener('keydown', (event) => {
   if (event.key !== 'Enter') return;
   event.preventDefault();
@@ -1778,19 +1781,19 @@ function closeConnectionOptions() {
 }
 
 function cancelConnectionOptions() {
-  pendingProfileConnection = false;
+  pendingProfileConnection = null;
   closeConnectionOptions();
 }
 
 function saveConnectionOptions() {
   const connectAfterOptions = pendingProfileConnection;
-  pendingProfileConnection = false;
+  pendingProfileConnection = null;
   closeConnectionOptions();
-  if (connectAfterOptions) connect(false);
+  if (connectAfterOptions) connect(connectAfterOptions);
 }
 
 $('authType').addEventListener('change', updateAuthForm);
-$('openConnectionOptions').addEventListener('click', () => { pendingProfileConnection = false; openConnectionOptions(); });
+$('openConnectionOptions').addEventListener('click', () => { pendingProfileConnection = null; openConnectionOptions(); });
 $('closeConnectionOptions').addEventListener('click', cancelConnectionOptions);
 $('saveOptions').addEventListener('click', saveConnectionOptions);
 $('connectionOptions').addEventListener('click', (event) => { if (event.target === $('connectionOptions')) cancelConnectionOptions(); });

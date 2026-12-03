@@ -2,7 +2,7 @@
 
 Nodebox is a terminal for managing switches, routers and servers from Windows. Connect over SSH, Telnet or a serial console. Keep device profiles and frequently used commands together, and work on up to eight terminals side by side.
 
-**[Download Nodebox 0.3.1 for Windows (64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.3.1/Nodebox-0.3.1-windows-x64.zip)** · [All releases and release notes](https://github.com/kaLLabuNNga/nodebox/releases)
+**[Download Nodebox 0.3.2 for Windows (64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.3.2/Nodebox-0.3.2-windows-x64.zip)** · [All releases and release notes](https://github.com/kaLLabuNNga/nodebox/releases)
 
 Extract the ZIP and open `Nodebox.exe`. Nodebox requires the Microsoft Edge WebView2 Runtime. This release is unsigned, so Windows SmartScreen may show a warning when you first open it.
 
@@ -10,8 +10,8 @@ Extract the ZIP and open `Nodebox.exe`. Nodebox requires the Microsoft Edge WebV
 
 | Connection | How to start |
 | --- | --- |
-| SSH | Choose **SSH**, enter the IP address or DNS name in the top bar and press **Enter**. Choose a saved login or enter your credentials when prompted. On the first connection, verify the device fingerprint before choosing **Trust and remember**. |
-| Telnet | Choose **Telnet**, enter the address and press **Enter**. Sign in at the device prompt or choose a saved login for standard username and password prompts. Telnet sends credentials and commands in plain text, so use it only on a trusted network. |
+| SSH | Choose **SSH**, enter the IP address or DNS name in the top bar and press **Enter** or click the **→** button. Choose a saved login or enter your credentials when prompted. On the first connection, verify the device fingerprint before choosing **Trust and remember**. |
+| Telnet | Choose **Telnet**, enter the address and press **Enter** or click the **→** button. Sign in at the device prompt or choose a saved login for standard username and password prompts. Telnet sends credentials and commands in plain text, so use it only on a trusted network. |
 | Serial | Plug in your console adapter, choose **Serial** and select its COM port. **Connection options** lets you refresh the port list and match the device settings. The defaults are 9600 baud, 8 data bits, no parity, 1 stop bit and no flow control. |
 
 ## Keep devices and commands organized

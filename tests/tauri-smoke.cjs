@@ -84,8 +84,10 @@ async function test() {
       return response.result.result.value;
     }
     await until(() => evaluate('Boolean(window.nodebox && document.querySelector("#openTerminalSettings")?.onclick)'), 'Nodebox UI');
-    await evaluate('localStorage.setItem("nodebox.profiles",JSON.stringify([{id:crypto.randomUUID(),name:"Test router",host:"localhost",port:22}]));localStorage.setItem("nodebox.commands",JSON.stringify([{id:crypto.randomUUID(),name:"Version",command:"show version"}]));true');
+    await evaluate('localStorage.setItem("nodebox.profiles",JSON.stringify([{id:crypto.randomUUID(),name:"Test router",host:"127.0.0.1",protocol:"telnet",port:' + telnetPort + '}]));localStorage.setItem("nodebox.commands",JSON.stringify([{id:crypto.randomUUID(),name:"Version",command:"show version"}]));true');
     await evaluate('document.querySelector("#openTerminalSettings").click();true');
+    assert.ok(await evaluate(`['body', '.topbar', '#terminalSettings', '#terminalSettings [name=fontSize]'].every(selector =>
+      !document.querySelector(selector).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))`));
     const customize = async (name, value) => evaluate(`(() => {
       const field = document.querySelector('#terminalSettings [name=' + ${JSON.stringify(name)} + ']');
       field.value = ${JSON.stringify(value)};
@@ -128,11 +130,17 @@ async function test() {
     const ports = await evaluate('window.nodebox.listSerial()');
     assert.ok(Array.isArray(ports) && ports.every(p => typeof p.path === 'string'));
     console.log('Serial enumeration passed (' + ports.length + ' ports).');
-    for (const [protocol, port] of [['ssh', sshPort], ['telnet', telnetPort]]) {
+    for (const [protocol, port, trigger] of [['ssh', sshPort, 'enter'], ['telnet', telnetPort, 'button'], ['telnet', telnetPort, 'profile']]) {
       const status = await evaluate('document.querySelector("#statusText").textContent');
       assert.ok(status);
       await evaluate('(async()=>{window.smokeOutput=""; window.smokeOff=await window.__TAURI__.event.listen("session-event",({payload})=>{ if(payload.type==="connected")window.smokeId=payload.sessionId; if(payload.type==="data")window.smokeOutput+=new TextDecoder().decode(Uint8Array.from(payload.bytes)); });return true;})()');
-      await evaluate('document.querySelector("#protocol").value=' + JSON.stringify(protocol) + ';document.querySelector("#protocol").dispatchEvent(new Event("change"));document.querySelector("#host").value="127.0.0.1";document.querySelector("#port").value=' + port + ';document.querySelector("#username").value="fixture";document.querySelector("#authType").value="password";document.querySelector("#password").value=' + JSON.stringify(password) + ';document.querySelector("#host").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));true');
+      if (trigger === 'profile') {
+        await evaluate('document.querySelector("#host").value="next-device";document.querySelector("#profileList .profile-connect").click();true');
+      } else {
+        await evaluate('document.querySelector("#protocol").value=' + JSON.stringify(protocol) + ';document.querySelector("#protocol").dispatchEvent(new Event("change"));document.querySelector("#host").value="127.0.0.1";document.querySelector("#port").value=' + port + ';document.querySelector("#username").value="fixture";document.querySelector("#authType").value="password";document.querySelector("#password").value=' + JSON.stringify(password) + ';true');
+        await evaluate(trigger === 'enter' ? 'document.querySelector("#host").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));true' : 'document.querySelector("#quickConnect").click();true');
+      }
+      assert.equal(await evaluate('document.querySelector("#host").value'), trigger === 'profile' ? 'next-device' : '');
       await until(() => evaluate('document.querySelector("#statusText").textContent.includes(' + JSON.stringify(':' + port) + ') && document.querySelector("#statusText").textContent.startsWith("Connected")'), protocol + ' login');
       assert.equal(await evaluate('getComputedStyle(document.querySelector(".terminal-pane.active .xterm-rows")).fontSize'), '18px');
       await evaluate('document.dispatchEvent(new KeyboardEvent("keydown",{key:"k",altKey:true,shiftKey:true,bubbles:true}));true');
