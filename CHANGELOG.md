@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## [0.4.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.4.0) — 2026-12-03
+
+### Added
+
+- Review changed SSH host keys in a dedicated dialog with both fingerprints and an explicit replacement action.
+- Continue SSH key, agent or password authentication when the server requests a second factor. One-time codes are visible in a session-specific form outside terminal history.
+
+- Automatically record new sessions and reconnects using the Global Logging toolbar switch or Settings. Profiles can override the policy and output folder. Each connection receives a separate timestamped log.
+
+### Fixed
+
+- Show automatic logging settings in the saved profile editor instead of the folder form.
 
 ### Removed
 

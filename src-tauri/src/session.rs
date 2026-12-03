@@ -26,8 +26,82 @@ pub struct Request {
     pub passphrase: Option<String>,
     pub cols: Option<u32>,
     pub rows: Option<u32>,
+    pub auto_log: Option<AutoLog>,
     pub serial: Option<crate::wire::SerialSettings>,
 }
+#[derive(Deserialize)]
+pub struct AutoLog {
+    name: String,
+    folder: Option<PathBuf>,
+}
+
+#[tauri::command]
+pub async fn pick_log_folder() -> Option<PathBuf> {
+    rfd::AsyncFileDialog::new()
+        .set_title("Choose log folder")
+        .pick_folder()
+        .await
+        .map(|p| p.path().to_owned())
+}
+
+fn create_log(
+    folder: &std::path::Path,
+    name: &str,
+    stamp: &str,
+) -> std::io::Result<(File, PathBuf)> {
+    let name: String = name
+        .chars()
+        .take(80)
+        .map(|c| {
+            if c.is_control() || "<>:\"/\\|?*".contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    // Windows reserves device names even when followed by an extension.
+    let mut name = name.trim_matches([' ', '.']).to_owned();
+    if name.is_empty() {
+        name.push_str("session");
+    }
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
+    if matches!(
+        stem.as_str(),
+        "CON" | "NUL" | "AUX" | "PRN" | "CONIN$" | "CONOUT$"
+    ) || stem
+        .strip_prefix("COM")
+        .or_else(|| stem.strip_prefix("LPT"))
+        .is_some_and(|n| {
+            matches!(
+                n,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+    {
+        name.insert(0, '_');
+    }
+    for i in 1u64.. {
+        let suffix = if i == 1 {
+            String::new()
+        } else {
+            format!("_{i}")
+        };
+        let path = folder.join(format!("{name}_{stamp}{suffix}.log"));
+        match File::options().write(true).create_new(true).open(&path) {
+            Ok(file) => return Ok((file, path)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    unreachable!()
+}
+
 pub enum Input {
     Data(String),
     Size(u32, u32),
@@ -37,6 +111,7 @@ pub struct Session {
     pub app: AppHandle,
     pub id: String,
     pub host: String,
+    auto_log: Option<AutoLog>,
     input: mpsc::Sender<Input>,
     log: Mutex<Option<(File, PathBuf)>>,
 }
@@ -47,9 +122,14 @@ impl Session {
         let _ = self.app.emit("session-event", details);
     }
     pub fn output(&self, data: &[u8]) -> Result<()> {
-        if let Some((file, _)) = self.log.lock().unwrap().as_mut() {
-            file.write_all(data)?;
+        let mut active = self.log.lock().unwrap();
+        if let Some((file, _)) = active.as_mut() {
+            if let Err(e) = file.write_all(data) {
+                active.take();
+                self.event("log-error", json!({"message":e.to_string()}));
+            }
         }
+        drop(active);
         self.event("data", json!({"bytes":data}));
         Ok(())
     }
@@ -57,9 +137,38 @@ impl Session {
 pub struct Ready(Option<oneshot::Sender<Result<(), String>>>);
 impl Ready {
     pub fn connected(&mut self, s: &Session, port: u32, username: &str) {
+        let mut log_path = None;
+        if let Some(settings) = &s.auto_log {
+            let open = || -> Result<(File, PathBuf)> {
+                let folder = match &settings.folder {
+                    Some(folder) if folder.is_absolute() => folder.clone(),
+                    Some(_) => return Err(anyhow!("Log folder must be an absolute path.")),
+                    None => {
+                        let folder = s.app.path().document_dir()?.join("Nodebox Logs");
+                        std::fs::create_dir_all(&folder)?;
+                        folder
+                    }
+                };
+                let stamp = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string();
+                Ok(create_log(&folder, &settings.name, &stamp)?)
+            };
+            match open() {
+                Ok((file, path)) => {
+                    s.app
+                        .state::<crate::desktop::Desktop>()
+                        .logs
+                        .lock()
+                        .unwrap()
+                        .insert(path.clone());
+                    log_path = Some(path.clone());
+                    *s.log.lock().unwrap() = Some((file, path));
+                }
+                Err(e) => s.event("log-error", json!({"message":e.to_string()})),
+            }
+        }
         s.event(
             "connected",
-            json!({"host":s.host,"port":port,"username":username}),
+            json!({"host":s.host,"port":port,"username":username,"logPath":log_path}),
         );
         if let Some(tx) = self.0.take() {
             let _ = tx.send(Ok(()));
@@ -80,7 +189,7 @@ impl Sessions {
     }
 }
 #[tauri::command]
-pub async fn connect(app: AppHandle, request: Request, protocol: String) -> Result<(), String> {
+pub async fn connect(app: AppHandle, mut request: Request, protocol: String) -> Result<(), String> {
     Uuid::parse_str(&request.session_id).map_err(|_| "Invalid session ID.")?;
     if request.host.trim().is_empty() || request.host.len() > 253 {
         return Err("Invalid host.".into());
@@ -91,6 +200,7 @@ pub async fn connect(app: AppHandle, request: Request, protocol: String) -> Resu
         app: app.clone(),
         id: id.clone(),
         host: request.host.clone(),
+        auto_log: request.auto_log.take(),
         input,
         log: Mutex::default(),
     });
@@ -231,5 +341,21 @@ pub async fn logging(app: AppHandle, session_id: String, start: bool) -> Result<
     } else {
         let log = s.log.lock().unwrap().take();
         Ok(json!({"stopped":log.is_some(),"path":log.map(|(_,p)|p)}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn concurrent_names_do_not_overwrite_logs_or_escape_the_folder() {
+        let folder = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        std::fs::create_dir(&folder).unwrap();
+        let (_, first) = create_log(&folder, "../CON:test", "stamp").unwrap();
+        let (_, second) = create_log(&folder, "../CON:test", "stamp").unwrap();
+        assert_eq!(first.parent(), Some(folder.as_path()));
+        assert_ne!(first, second);
+        assert!(second.to_string_lossy().ends_with("_stamp_2.log"));
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

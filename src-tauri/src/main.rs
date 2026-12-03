@@ -16,6 +16,7 @@ fn main() {
             session::answer,
             session::disconnect,
             session::logging,
+            session::pick_log_folder,
             wire::list_serial,
             desktop::clipboard_read,
             desktop::clipboard_write,

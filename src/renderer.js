@@ -1,4 +1,5 @@
 import './tauri-bridge.js';
+import { showHostTrust, closeHostTrust, showAuthFields } from './ssh-prompts.js';
 import { loadSettings, setupTerminalSettings, shortcutMatches, terminalOptions } from './terminal-settings.mjs';
 import { attachManagerMenu } from './manager-menu.js';
 import { terminalText } from './terminal-text.mjs';
@@ -323,6 +324,8 @@ function loadProfiles() {
         port,
         protocol: profile.protocol === 'telnet' ? 'telnet' : 'ssh',
         username: typeof profile.username === 'string' ? profile.username : '',
+        logMode: ['always','never'].includes(profile.logMode) ? profile.logMode : 'inherit',
+        logFolder: typeof profile.logFolder === 'string' ? profile.logFolder : '',
         authType: profileAuthTypes.has(profile.authType) ? profile.authType : 'interactive',
         savedLoginId: typeof profile.savedLoginId === 'string' ? profile.savedLoginId : null,
         folderId: typeof profile.folderId === 'string' ? profile.folderId : null
@@ -733,6 +736,8 @@ async function openProfileForm(profile = null, sourceSession = null) {
     : false;
   $('profileName').value = profile?.name || sourceSession?.host || '';
   $('profileHost').value = profile?.host || sourceSession?.host || $('host').value.trim();
+  $('profileLogMode').value = profile?.logMode || 'inherit';
+  $('profileLogFolder').value = profile?.logFolder || '';
   $('profileProtocol').value = profile?.protocol || sourceSession?.protocol || $('protocol').value;
   $('profilePort').value = String(profile?.port || sourceSession?.port || $('port').value || ($('profileProtocol').value === 'telnet' ? 23 : 22));
   $('profileUsername').value = profile ? profile.username : sourceSession ? sourceSession.username : $('username').value.trim();
@@ -1310,7 +1315,8 @@ function selectSession(sessionId) {
   renderSessionManager();
   scheduleActiveTerminalFit();
   requestAnimationFrame(() => {
-    session.terminal.focus();
+    if (session.pane.querySelector('.ssh-auth input')) session.pane.querySelector('.ssh-auth input').focus();
+    else session.terminal.focus();
   });
 }
 
@@ -1323,6 +1329,7 @@ function removeSession(sessionId, disconnect = true) {
   if (disconnect) window.nodebox.disconnect(sessionId);
   session.ciscoHighlighter.dispose();
   session.terminal.dispose();
+  closeHostTrust(session.id);
   session.tab.remove();
   session.pane.remove();
   sessions.delete(sessionId);
@@ -1443,6 +1450,7 @@ function createSessionTab({ id, host, port, username, protocol }) {
     if (event.button === 0 && preferences.autoCopy) queueMicrotask(copySelection);
   });
   pane.addEventListener('contextmenu', async (event) => {
+    if (event.target.closest('.ssh-auth')) return;
     event.preventDefault();
     if (preferences.rightPaste) await pasteClipboard();
   });
@@ -1540,6 +1548,7 @@ async function connect(profile = null) {
   const id = crypto.randomUUID();
   const session = createSessionTab({ id, host, port, username, protocol });
   if (!profile && $('host').value.trim() === host) $('host').value = '';
+  session.profileId = profile?.id;
   session.savedLoginId = loginId;
   session.connectionRequest = {
     sessionId: id, host, port, username, authType,
@@ -1617,6 +1626,12 @@ async function connectSerial() {
 }
 
 function connectSessionTransport(session, request) {
+  const profile = profiles.find(item => item.id === session.profileId);
+  const automatic = profile?.logMode === 'always' || (profile?.logMode !== 'never' && $('autoLogEnabled').checked);
+  if (automatic) request = { ...request, autoLog: {
+    name: profile?.name || session.host,
+    folder: profile?.logFolder || $('defaultLogFolder').value || null
+  } };
   if (session.protocol === 'serial') return window.nodebox.connectSerial(request);
   return session.protocol === 'telnet' ? window.nodebox.connectTelnet(request) : window.nodebox.connect(request);
 }
@@ -1667,6 +1682,7 @@ async function duplicateSession(source) {
   if (!request) return;
   const id = crypto.randomUUID();
   const copy = createSessionTab({ id, host: source.host, port: source.port, protocol: source.protocol, username: source.username });
+  copy.profileId = source.profileId;
   copy.connectionRequest = { ...request, sessionId: id };
   copy.savedLoginId = source.savedLoginId;
   try {
@@ -2012,7 +2028,7 @@ $('saveProfile').addEventListener('click', async () => {
     return;
   }
   const folderId = $('profileFolder').value || null;
-  const profile = { id: profileId, name, host, port, protocol, username, authType: safeAuthType, folderId, savedLoginId };
+  const profile = { id: profileId, name, host, port, protocol, username, authType: safeAuthType, folderId, savedLoginId, logMode: $('profileLogMode').value, logFolder: $('profileLogFolder').value };
   if (editingProfileId) profiles = profiles.map((item) => item.id === editingProfileId ? profile : item);
   else profiles.push(profile);
   saveProfiles();
@@ -2082,6 +2098,31 @@ $('chooseKey').addEventListener('click', async () => {
   } catch (error) { showToast(error.message); }
 });
 
+function displayGlobalLogging(enabled) {
+  $('autoLogEnabled').checked = enabled;
+  $('globalLogging').setAttribute('aria-pressed', String(enabled));
+  $('globalLogging').title = 'Global Logging: ' + (enabled ? 'On' : 'Off');
+}
+function saveGlobalLogging(enabled) {
+  localStorage.setItem('nodebox.autoLogEnabled', String(enabled));
+  displayGlobalLogging(enabled);
+}
+displayGlobalLogging(localStorage.getItem('nodebox.autoLogEnabled') === 'true');
+$('defaultLogFolder').value = localStorage.getItem('nodebox.defaultLogFolder') || '';
+$('globalLogging').onclick = () => saveGlobalLogging(!$('autoLogEnabled').checked);
+$('autoLogEnabled').onchange = event => saveGlobalLogging(event.target.checked);
+async function browseLogFolder(field) {
+  try {
+    const folder = await window.nodebox.pickLogFolder();
+    if (!folder) return;
+    $(field).value = folder;
+    if (field === 'defaultLogFolder') localStorage.setItem('nodebox.defaultLogFolder', folder);
+  } catch (error) { showToast(error.message); }
+}
+$('browseDefaultLog').onclick = () => browseLogFolder('defaultLogFolder');
+$('browseProfileLog').onclick = () => browseLogFolder('profileLogFolder');
+$('resetProfileLog').onclick = () => { $('profileLogFolder').value = ''; };
+
 $('logging').addEventListener('click', async () => {
   const session = activeSession();
   if (!session || session.status !== 'connected') return;
@@ -2110,9 +2151,22 @@ function exportTerminal(session) {
 window.nodebox.onSessionEvent((event) => {
   const session = sessions.get(event.sessionId);
   if (!session) return;
+  if (event.type === 'host-trust') {
+    showHostTrust(event, showToast);
+    return;
+  }
+  if (['closed','error','connected'].includes(event.type)) {
+    closeHostTrust(session.id);
+    session.pane.querySelector('.ssh-auth')?.remove();
+  }
   if (event.type === 'data') session.terminal.write(event.data);
+  if (event.type === 'log-error') {
+    setLoggingState(session, false);
+    showToast('Logging failed for ' + session.host + ': ' + event.message);
+  }
   if (event.type === 'connected') {
     session.status = 'connected';
+    setLoggingState(session, Boolean(event.logPath), event.logPath);
     session.username = event.username || session.connectionRequest?.username || '';
     session.tab.querySelector('.tab-label').textContent = event.host;
     session.statusText = `Connected to ${event.host}`;
@@ -2134,6 +2188,12 @@ window.nodebox.onSessionEvent((event) => {
     session.status = 'authenticating';
     session.statusText = 'Waiting for login details…';
     renderSessionManager();
+    if (event.interactive && prompts.length) {
+      session.authPrompt = null;
+      showAuthFields(session, event, activeSessionId === session.id, showToast);
+      if (activeSessionId === session.id) setStatus(session.statusText, 'connecting');
+      return;
+    }
     session.authPrompt = { id: event.challengeId, prompts, index: 0, buffer: '', responses: [], echo: prompts[0]?.echo };
     if (event.name) session.terminal.writeln(`\r\n${event.name}`);
     if (event.instructions) session.terminal.writeln(event.instructions);
@@ -2161,7 +2221,7 @@ window.nodebox.onSessionEvent((event) => {
     if (activeSessionId === session.id) setStatus(`${(session.protocol || 'ssh').toUpperCase()} error · ${event.message}`, 'error');
     if (session.logging) {
       setLoggingState(session, false);
-      session.terminal.writeln('\x1b[33mLogging stopped. Start logging again after reconnecting.\x1b[0m');
+      session.terminal.writeln('\x1b[33mLogging stopped for this connection.\x1b[0m');
     }
     if (event.reconnectable) scheduleReconnect(session);
     else if (wasConnected) showRestartHint(session);

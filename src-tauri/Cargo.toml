@@ -1,6 +1,6 @@
 [package]
 name = "nodebox-desktop"
-version = "0.3.2"
+version = "0.4.0"
 edition = "2021"
 publish = false
 
@@ -15,6 +15,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rfd = { version = "0.17", features = ["common-controls-v6"] }
 uuid = { version = "1", features = ["v4"] }
+chrono = "0.4"
 anyhow = "1"
 serialport = "4"
 keyring = { version = "3", features = ["windows-native","apple-native","sync-secret-service"] }

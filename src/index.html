@@ -36,6 +36,7 @@
           </div>
           <button id="sendToAll" class="send-all-button" type="button" aria-pressed="false" title="Send to All: Off" aria-label="Send to All: Off"><span class="toolbar-icon" aria-hidden="true">⇉</span><span class="toolbar-label">Send to All</span><span id="sendToAllCount" class="send-all-count hidden"></span></button>
           <button id="closeAllSessions" class="close-all-button" type="button" title="Close all sessions" aria-label="Close all sessions" disabled><span class="toolbar-icon" aria-hidden="true">××</span><span class="toolbar-label">Close All</span></button>
+          <button id="globalLogging" class="logging-button" type="button" aria-label="Global Logging" aria-pressed="false" title="Global Logging"><span aria-hidden="true">◎</span><span class="toolbar-label">Global Logging</span></button>
           <button id="logging" class="logging-button" type="button" title="Start logging" aria-label="Start logging" disabled>
             <span class="record-dot" aria-hidden="true"></span>
             <span class="toolbar-label">Logging</span>
@@ -110,6 +111,9 @@
                 <label id="saveProfilePasswordOption" class="save-profile-password hidden"><input id="saveProfilePassword" type="checkbox" /> Save password securely on this device</label>
                 <p id="profileSshNote" class="profile-note">Saved passwords are encrypted by Windows and are only used for this profile. SSH keys are selected for each connection.</p>
                 <p id="profileTelnetNote" class="profile-note hidden">Telnet is unencrypted. Saved login details are sent in plain text when matching prompts appear.</p>
+                <label>Automatic logging<select id="profileLogMode"><option value="inherit">Use global setting</option><option value="always">Always log</option><option value="never">Never log automatically</option></select></label>
+                <label>Log folder<input id="profileLogFolder" readonly placeholder="Use default log folder" /></label>
+                <div><button id="browseProfileLog" type="button" class="secondary-button">Browse…</button> <button id="resetProfileLog" type="button" class="secondary-button">Use default folder</button></div>
                 <div class="profile-form-actions">
                   <button id="cancelProfile" class="secondary-button" type="button">Cancel</button>
                   <button id="saveProfile" class="small-primary-button" type="button">Save</button>
@@ -156,6 +160,13 @@
               <label class="theme-setting">Nodebox theme<select id="nodeboxTheme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
             </div>
             <div class="settings-links"><button class="secondary-button" type="button" id="openTerminalSettings">Terminal customization…</button><button class="secondary-button" type="button" id="openSyntaxSettings">Syntax highlighting…</button></div>
+            <div class="settings-group">
+              <div class="panel-caption">LOGGING</div>
+              <label class="settings-toggle"><input id="autoLogEnabled" type="checkbox" /><span><strong>Automatically log all sessions</strong><small>Applies to new connections and reconnects unless a profile overrides it.</small></span></label>
+              <label for="defaultLogFolder">Default log folder</label>
+              <input id="defaultLogFolder" readonly placeholder="Documents / Nodebox Logs" />
+              <button id="browseDefaultLog" type="button" class="secondary-button">Browse…</button>
+            </div>
           </section>
         </aside>
 
@@ -236,6 +247,15 @@
       <div id="toast" role="status" aria-live="polite"></div>
     </div>
     <script type="module" src="/renderer.js"></script>
+    <dialog id="hostTrust" class="dialog-card" aria-labelledby="trustTitle">
+      <h2 id="trustTitle"></h2><strong id="trustEndpoint"></strong><p id="trustInfo"></p>
+      <div id="trustKeys"></div>
+      <div class="dialog-actions">
+        <button type="button" class="secondary-button" data-decision="cancel" autofocus>Cancel</button>
+        <button type="button" class="secondary-button" data-decision="once">Trust once</button>
+        <button type="button" class="small-primary-button" id="trustAccept"></button>
+      </div>
+    </dialog>
     <dialog id="terminalSettings" class="dialog-card" aria-labelledby="terminalSettingsTitle">
       <form>
         <h2 id="terminalSettingsTitle">Terminal customization</h2>

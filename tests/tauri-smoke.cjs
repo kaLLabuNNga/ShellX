@@ -1,13 +1,13 @@
 // Run against the Windows release executable with an isolated WebView profile.
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 const { generateKeyPairSync, createHash, randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
-const { Server, utils } = require('ssh2');
+const { Server, AgentProtocol, utils } = require('ssh2');
 
 async function listen(server) {
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
@@ -28,9 +28,36 @@ async function test() {
   const privateKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' });
   const fingerprint = 'SHA256:' + createHash('sha256').update(utils.parseKey(privateKey).getPublicSSH()).digest('base64').replace(/=+$/, '');
   const password = randomUUID();
+  const identity = utils.parseKey(utils.generateKeyPairSync('ed25519').private);
+  const agentSocket = process.platform === 'win32' ? String.raw`\\.\pipe\nodebox-test-` + randomUUID() : path.join(temp, 'agent.sock');
+  const agent = net.createServer(socket => {
+    const protocol = new AgentProtocol(false);
+    protocol.on('identities', req => protocol.getIdentitiesReply(req, [identity]));
+    protocol.on('sign', (req, key, data, flags) => protocol.signReply(req, identity.sign(data, flags.hash)));
+    socket.pipe(protocol).pipe(socket);
+  });
+  const otp = '639142';
+  let authAttempts = 0;
   const ssh = new Server({ hostKeys: [privateKey] }, client => {
     client.on('error', () => {});
+    let signed = false;
     client.on('authentication', auth => {
+      authAttempts++;
+      if (auth.username === 'mfa') {
+        if (auth.method === 'publickey' && auth.key.data.equals(identity.getPublicSSH())) {
+          if (!auth.signature) return auth.accept();
+          if (identity.verify(auth.blob, auth.signature) === true) {
+            signed = true;
+            return auth.reject(['keyboard-interactive'], true);
+          }
+        }
+        if (signed && auth.method === 'keyboard-interactive') {
+          return auth.prompt([{prompt:'Verification code: ', echo:false}], answers => {
+            if (answers[0] === otp) auth.accept(); else auth.reject();
+          });
+        }
+        return auth.reject(['publickey']);
+      }
       if (auth.method === 'password' && auth.username === 'fixture' && auth.password === password) auth.accept();
       else auth.reject(['password']);
     });
@@ -41,11 +68,16 @@ async function test() {
       });
     }));
   });
-  const telnet = net.createServer(socket => socket.pipe(socket));
+  const telnet = net.createServer(socket => {
+    socket.on('error', error => { if (error.code !== 'ECONNRESET') throw error; });
+    socket.pipe(socket);
+  });
   const portProbe = net.createServer();
+  let rememberedTestTarget;
   let child;
   let ws;
   try {
+    await new Promise((resolve, reject) => agent.once('error', reject).listen(agentSocket, resolve));
     const sshPort = await listen(ssh);
     const telnetPort = await listen(telnet);
     const debugPort = await listen(portProbe);
@@ -55,7 +87,7 @@ async function test() {
     await fs.writeFile(path.join(temp, 'nodebox', 'known-hosts.json'), JSON.stringify({['127.0.0.1:' + sshPort]: fingerprint}));
     child = spawn(path.resolve(process.argv[2] || path.join(__dirname, '../src-tauri/target/release/nodebox-desktop.exe')), [], {
       windowsHide: true,
-      env: { ...process.env, APPDATA: temp, WEBVIEW2_USER_DATA_FOLDER: path.join(temp, 'wv'),
+      env: { ...process.env, APPDATA: temp, SSH_AUTH_SOCK: agentSocket, WEBVIEW2_USER_DATA_FOLDER: path.join(temp, 'wv'),
         WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-address=127.0.0.1 --remote-debugging-port=' + debugPort }
     });
     const target = await until(async () => {
@@ -84,7 +116,7 @@ async function test() {
       return response.result.result.value;
     }
     await until(() => evaluate('Boolean(window.nodebox && document.querySelector("#openTerminalSettings")?.onclick)'), 'Nodebox UI');
-    await evaluate('localStorage.setItem("nodebox.profiles",JSON.stringify([{id:crypto.randomUUID(),name:"Test router",host:"127.0.0.1",protocol:"telnet",port:' + telnetPort + '}]));localStorage.setItem("nodebox.commands",JSON.stringify([{id:crypto.randomUUID(),name:"Version",command:"show version"}]));true');
+    await evaluate('localStorage.setItem("nodebox.profiles",JSON.stringify([{id:crypto.randomUUID(),name:"Test router",logMode:"always",logFolder:' + JSON.stringify(profileDir) + ',host:"127.0.0.1",protocol:"telnet",port:' + telnetPort + '}]));localStorage.setItem("nodebox.commands",JSON.stringify([{id:crypto.randomUUID(),name:"Version",command:"show version"}]));true');
     await evaluate('document.querySelector("#openTerminalSettings").click();true');
     assert.ok(await evaluate(`['body', '.topbar', '#terminalSettings', '#terminalSettings [name=fontSize]'].every(selector =>
       !document.querySelector(selector).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))`));
@@ -129,7 +161,16 @@ async function test() {
     const ports = await evaluate('window.nodebox.listSerial()');
     assert.ok(Array.isArray(ports) && ports.every(p => typeof p.path === 'string'));
     console.log('Serial enumeration passed (' + ports.length + ' ports).');
+    await evaluate('window.nodebox.pickLogFolder=async()=>'+JSON.stringify(temp)+';document.querySelector("#browseDefaultLog").click();true');
+    await until(() => evaluate('document.querySelector("#defaultLogFolder").value === '+JSON.stringify(temp)), 'default log folder');
+    assert.equal(await evaluate('document.querySelector("#autoLogEnabled").checked'), false);
+    await evaluate('document.querySelector("#globalLogging").click();true');
+    assert.equal(await evaluate('document.querySelector("#autoLogEnabled").checked'), true);
     for (const [protocol, port, trigger] of [['ssh', sshPort, 'enter'], ['telnet', telnetPort, 'button'], ['telnet', telnetPort, 'profile']]) {
+      if (trigger === 'button') {
+        await evaluate('document.querySelector("#autoLogEnabled").click();true');
+        assert.equal(await evaluate('document.querySelector("#globalLogging").getAttribute("aria-pressed")'), 'false');
+      }
       const status = await evaluate('document.querySelector("#statusText").textContent');
       assert.ok(status);
       await evaluate('(async()=>{window.smokeOutput=""; window.smokeOff=await window.__TAURI__.event.listen("session-event",({payload})=>{ if(payload.type==="connected")window.smokeId=payload.sessionId; if(payload.type==="data")window.smokeOutput+=new TextDecoder().decode(Uint8Array.from(payload.bytes)); });return true;})()');
@@ -150,6 +191,17 @@ async function test() {
       const sample = 'Nodebox-é-' + randomUUID();
       await evaluate('window.nodebox.write(' + JSON.stringify(id) + ',' + JSON.stringify(sample) + ')');
       await until(() => evaluate('window.smokeOutput.includes(' + JSON.stringify(sample) + ')'), protocol + ' terminal echo');
+      assert.equal(await evaluate('document.querySelector("#logging").classList.contains("recording")'), trigger !== 'button');
+      if (trigger !== 'button') {
+        const folder = trigger === 'profile' ? profileDir : temp;
+        const logs = (await fs.readdir(folder)).filter(f => f.endsWith('.log'));
+        assert.equal(logs.length, 1);
+        assert.ok(logs[0].startsWith(trigger === 'profile' ? 'Test router_' : '127.0.0.1_'));
+        const output = await fs.readFile(path.join(folder,logs[0]), 'utf8');
+        assert.ok(output.includes(sample) && !output.includes(password));
+        await evaluate('document.querySelector("#logging").click();true');
+        await until(() => evaluate('!document.querySelector("#logging").classList.contains("recording")'), 'manual stop');
+      }
       await evaluate('window.nodebox.saveTerminalOutput=async(name,text)=>{window.lastExport={name,text};return true};true');
       await until(async () => {
         await evaluate('document.querySelector(".tab.active").dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));[...document.querySelectorAll(".manager-context-menu:popover-open button")].find(b=>b.textContent==="Save terminal output…").click();true');
@@ -158,9 +210,58 @@ async function test() {
       await evaluate('window.smokeOff();window.nodebox.disconnect(' + JSON.stringify(id) + ')');
       console.log(protocol.toUpperCase() + ' UI login and UTF-8 round trip passed.');
     }
+    await evaluate('document.querySelector("#globalLogging").click();document.querySelector("#profileList .profile-action").click();true');
+    assert.ok(await evaluate('["profileLogMode","profileLogFolder","browseProfileLog","resetProfileLog"].every(id => document.querySelector("#profileDialog #"+id)?.checkVisibility())'), 'Logging controls visible in the open profile editor');
+    await evaluate('document.querySelector("#profileLogMode").value="never";document.querySelector("#saveProfile").click();true');
+    await until(() => evaluate('JSON.parse(localStorage.getItem("nodebox.profiles")).some(p=>p.logMode==="never")'), 'profile policy saved');
+    await evaluate('document.querySelector("#profileList .profile-connect").click();true');
+    await until(() => evaluate('document.querySelector("#statusText").textContent.startsWith("Connected")'), 'excluded profile connected');
+    assert.equal(await evaluate('document.querySelector("#logging").classList.contains("recording")'), false);
+    assert.equal((await fs.readdir(profileDir)).filter(f => f.endsWith('.log')).length, 1);
+    console.log('Global logging, shared controls, profile overrides, output folders and manual stop passed.');
+    const setTarget = async (username, mode) => evaluate('(({port,username,mode})=>{document.querySelector("#protocol").value="ssh";document.querySelector("#protocol").dispatchEvent(new Event("change"));document.querySelector("#host").value="127.0.0.1";document.querySelector("#port").value=port;document.querySelector("#authType").value=mode;document.querySelector("#username").value=username;document.querySelector("#quickConnect").click();})('+JSON.stringify({port:sshPort,username,mode})+')');
+    const knownPath = path.join(profileDir,'known-hosts.json');
+    await fs.writeFile(knownPath, JSON.stringify({['127.0.0.1:'+sshPort]:'SHA256:previousTestKey'}));
+    for (let i=0; i<2; i++) {
+      const before = authAttempts;
+      await setTarget('mfa','agent');
+      await until(() => evaluate('document.querySelector("#hostTrust").open'), 'changed host dialog');
+      assert.deepEqual(await evaluate('[...document.querySelectorAll("#trustKeys code")].map(e=>e.textContent)'), ['SHA256:previousTestKey',fingerprint]);
+      assert.ok(await evaluate('document.activeElement.dataset.decision==="cancel" && document.querySelector("[data-decision=once]").hidden'));
+      await evaluate('document.activeElement.click();true');
+      await until(() => evaluate('document.querySelector(".tab.active")?.querySelector(".tab-state.error") !== null'), 'cancelled connection');
+      assert.equal(authAttempts,before);
+    }
+    await fs.writeFile(knownPath,'{}');
+    await setTarget('mfa','agent');
+    await until(() => evaluate('document.querySelector("#hostTrust").open'), 'first connection dialog');
+    await evaluate('document.querySelector("[data-decision=once]").click();true');
+    await until(() => evaluate('!!document.querySelector(".ssh-auth input")'), 'second factor after public key');
+    assert.equal(await evaluate('document.querySelector(".ssh-auth input").type'), 'text');
+    await evaluate('document.querySelector(".ssh-auth input").value='+JSON.stringify(otp)+';document.querySelector(".ssh-auth").requestSubmit();true');
+    await until(() => evaluate('document.querySelector("#statusText").textContent.startsWith("Connected")'), 'agent plus OTP login');
+    assert.ok(await evaluate('!document.querySelector(".ssh-auth") && !document.querySelector(".terminal-pane.active").textContent.includes('+JSON.stringify(otp)+')'));
+    await fs.writeFile(knownPath, JSON.stringify({['127.0.0.1:'+sshPort]:fingerprint}));
+    console.log('Changed key blocked before authentication, trust once and agent plus visible OTP passed.');
     const interactiveId = randomUUID();
     await evaluate('(async ({id,port,password})=>{const prompts=[];const off=await window.__TAURI__.event.listen("session-event",({payload})=>{if(payload.sessionId===id && payload.type==="auth-prompt"){prompts.push(payload.prompts[0].echo);window.nodebox.respondAuth(id,payload.challengeId,[payload.prompts[0].echo?"fixture":password]);}});try{await window.nodebox.connect({sessionId:id,host:"127.0.0.1",port,username:"",authType:"interactive"});if(JSON.stringify(prompts)!=="[true,false]")throw new Error("Unexpected authentication prompt sequence");}finally{off();await window.nodebox.disconnect(id);}})(' + JSON.stringify({id:interactiveId,port:sshPort,password}) + ')');
     console.log('Interactive SSH username and hidden password prompts passed.');
+    if (process.platform === 'win32') {
+      // The legacy fingerprint was used above, so this ephemeral endpoint had no credential entry.
+      await fs.writeFile(knownPath, JSON.stringify({['127.0.0.1:'+sshPort]:'SHA256:previousTestKey'}));
+      await setTarget('mfa','agent');
+      await until(() => evaluate('document.querySelector("#hostTrust").open'), 'replacement decision');
+      await evaluate('document.querySelector("[data-decision=replace]").click();true');
+      await until(() => evaluate('!!document.querySelector(".ssh-auth")'), 'replacement persisted');
+      rememberedTestTarget = '127.0.0.1:' + sshPort + '.Nodebox SSH host';
+      await evaluate('document.querySelector(".ssh-auth input").value='+JSON.stringify(otp)+';document.querySelector(".ssh-auth").requestSubmit();true');
+      await until(() => evaluate('document.querySelector("#statusText").textContent.startsWith("Connected")'), 'login after replacement');
+      await setTarget('mfa','agent');
+      await until(() => evaluate('!!document.querySelector(".ssh-auth") && !document.querySelector("#hostTrust").open'), 'remembered replacement reused');
+      await evaluate('document.querySelector(".ssh-auth input").value='+JSON.stringify(otp)+';document.querySelector(".ssh-auth").requestSubmit();true');
+      await until(() => evaluate('document.querySelector("#statusText").textContent.startsWith("Connected")'), 'repeated login after replacement');
+      console.log('Explicit host key replacement and subsequent verification passed.');
+    }
   } finally {
     ws?.close();
     if (child && child.exitCode === null) {
@@ -168,6 +269,8 @@ async function test() {
       child.kill();
       await stopped;
     }
+    if (rememberedTestTarget) execFileSync('cmdkey.exe', ['/delete:' + rememberedTestTarget], { windowsHide: true });
+    agent.close();
     ssh.close();
     telnet.close();
     await fs.rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });

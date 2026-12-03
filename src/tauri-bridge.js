@@ -35,6 +35,7 @@ if (window.__TAURI__) {
     respondAuth: (sessionId, challengeId, responses) => invoke('answer', { sessionId, challengeId, responses }),
     readClipboardText: () => invoke('clipboard_read'),
     writeClipboardText: text => invoke('clipboard_write', { text }),
+    pickLogFolder: () => invoke('pick_log_folder'),
     startLogging: sessionId => invoke('logging', { sessionId, start: true }),
     stopLogging: sessionId => invoke('logging', { sessionId, start: false }),
     openLogFolder: path => invoke('open_log_folder', { path }),

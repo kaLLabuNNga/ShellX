@@ -10,7 +10,14 @@ use std::{sync::Arc, time::Duration};
 use tauri::Manager;
 use tokio::sync::mpsc::Receiver;
 
+struct TrustQuestion {
+    details: Value,
+    answer: tokio::sync::oneshot::Sender<String>,
+}
+
 struct Verify {
+    questions: tokio::sync::mpsc::Sender<TrustQuestion>,
+    accepted: Option<String>,
     endpoint: String,
     app: tauri::AppHandle,
 }
@@ -21,6 +28,9 @@ impl client::Handler for Verify {
             bail!("Unsupported SSH host certificate.")
         };
         let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
+        if self.accepted.as_ref() == Some(&fingerprint) {
+            return Ok(true);
+        }
         let desktop = self.app.state::<crate::desktop::Desktop>();
         let _guard = desktop.trust.lock().await;
         let entry = keyring::Entry::new("Nodebox SSH host", &self.endpoint)?;
@@ -32,32 +42,22 @@ impl client::Handler for Verify {
         if known.as_ref() == Some(&fingerprint) {
             return Ok(true);
         }
-        let detail = match known {
-            Some(old) => format!("The host key changed. Previously trusted: {old}"),
-            None => "First connection to this server.".into(),
-        };
-        let result = rfd::AsyncMessageDialog::new()
-            .set_title("Trust this SSH server?")
-            .set_description(format!(
-                "{}\n{}\nPresented fingerprint: {}\nVerify this fingerprint before trusting it.",
-                self.endpoint, detail, fingerprint
-            ))
-            .set_level(rfd::MessageLevel::Warning)
-            .set_buttons(rfd::MessageButtons::YesNoCancelCustom(
-                "Cancel".into(),
-                "Trust once".into(),
-                "Trust and remember".into(),
-            ))
-            .show()
-            .await;
-        match result {
-            rfd::MessageDialogResult::Custom(label) if label == "Trust and remember" => {
-                entry.set_password(&fingerprint)?;
-                Ok(true)
-            }
-            rfd::MessageDialogResult::Custom(label) if label == "Trust once" => Ok(true),
-            _ => Ok(false),
+        let (answer, response) = tokio::sync::oneshot::channel();
+        let details = json!({"endpoint": self.endpoint, "previous": known, "presented": fingerprint, "algorithm": key.algorithm().to_string()});
+        self.questions
+            .send(TrustQuestion { details, answer })
+            .await
+            .map_err(|_| anyhow!("Host verification closed."))?;
+        let decision = response.await?;
+        let remember = (known.is_none() && decision == "remember")
+            || (known.is_some() && decision == "replace");
+        if remember {
+            entry.set_password(&fingerprint)?;
+        } else if known.is_some() || decision != "once" {
+            bail!("SSH host key verification cancelled.");
         }
+        self.accepted = Some(fingerprint);
+        Ok(true)
     }
 }
 async fn prompt(
@@ -66,6 +66,7 @@ async fn prompt(
     name: &str,
     instructions: &str,
     prompts: Vec<Value>,
+    interactive: bool,
 ) -> Result<Vec<String>> {
     if prompts.len() > 20 {
         bail!("Too many authentication prompts.")
@@ -73,7 +74,7 @@ async fn prompt(
     let id = uuid::Uuid::new_v4().to_string();
     s.event(
         "auth-prompt",
-        json!({"challengeId":id,"name":name,"instructions":instructions,"prompts":prompts}),
+        json!({"challengeId":id,"name":name,"instructions":instructions,"prompts":prompts,"interactive":interactive}),
     );
     while let Some(input) = rx.recv().await {
         if let Input::Answer(challenge, answers) = input {
@@ -91,6 +92,7 @@ async fn ask(s: &Session, rx: &mut Receiver<Input>, label: &str, echo: bool) -> 
         "SSH login",
         "",
         vec![json!({"prompt":label,"echo":echo})],
+        false,
     )
     .await?
     .remove(0))
@@ -107,7 +109,10 @@ pub async fn run(
         tokio::net::TcpStream::connect((r.host.as_str(), port)),
     )
     .await??;
+    let (questions, mut pending) = tokio::sync::mpsc::channel(1);
     let verifier = Verify {
+        questions,
+        accepted: None,
         endpoint: format!("{}:{}", r.host.to_lowercase(), port),
         app: s.app.clone(),
     };
@@ -117,7 +122,31 @@ pub async fn run(
     };
     let mut conn = tokio::time::timeout(
         Duration::from_secs(120),
-        client::connect_stream(Arc::new(config), tcp, verifier),
+        async {
+            let handshake = client::connect_stream(Arc::new(config), tcp, verifier);
+            tokio::pin!(handshake);
+            loop {
+                tokio::select! {
+                    result = &mut handshake => return result,
+                    Some(question) = pending.recv() => {
+                        let id = uuid::Uuid::new_v4().to_string();
+                        let mut details = question.details;
+                        details["challengeId"] = json!(id);
+                        s.event("host-trust", details);
+                        loop {
+                            match rx.recv().await {
+                                Some(Input::Answer(challenge, answers)) if challenge == id && answers.len() == 1 => {
+                                    let _ = question.answer.send(answers[0].clone());
+                                    break;
+                                }
+                                None => bail!("Host verification cancelled."),
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+            }
+        },
     )
     .await
     .context("Timed out waiting for the SSH handshake or server trust decision.")??;
@@ -126,59 +155,15 @@ pub async fn run(
     } else {
         r.username.clone()
     };
-    let authenticated = match r.auth_type.as_deref().unwrap_or("interactive") {
-        "interactive" => {
-            use client::KeyboardInteractiveAuthResponse as Response;
-            match conn.authenticate_none(&user).await? {
-                russh::client::AuthResult::Success => true,
-                russh::client::AuthResult::Failure {
-                    remaining_methods, ..
-                } if !remaining_methods.contains(&russh::MethodKind::KeyboardInteractive) => {
-                    if !remaining_methods.contains(&russh::MethodKind::Password) {
-                        bail!("The server requires a private key or an SSH agent.")
-                    }
-                    let password = ask(s, rx, "Password: ", false).await?;
-                    conn.authenticate_password(&user, password).await?.success()
-                }
-                russh::client::AuthResult::Failure { .. } => {
-                    let mut step = conn
-                        .authenticate_keyboard_interactive_start(&user, None)
-                        .await?;
-                    loop {
-                        match step {
-                            Response::Success => break true,
-                            Response::Failure {
-                                remaining_methods, ..
-                            } => {
-                                if !remaining_methods.contains(&russh::MethodKind::Password) {
-                                    break false;
-                                }
-                                let password = ask(s, rx, "Password: ", false).await?;
-                                break conn.authenticate_password(&user, password).await?.success();
-                            }
-                            Response::InfoRequest {
-                                name,
-                                instructions,
-                                prompts,
-                            } => {
-                                let prompts = prompts
-                                    .into_iter()
-                                    .map(|p| json!({"prompt":p.prompt,"echo":p.echo}))
-                                    .collect();
-                                let answers = prompt(s, rx, &name, &instructions, prompts).await?;
-                                step = conn
-                                    .authenticate_keyboard_interactive_respond(answers)
-                                    .await?;
-                            }
-                        }
-                    }
-                }
-            }
+    use client::AuthResult;
+    use russh::MethodKind;
+    let mode = r.auth_type.as_deref().unwrap_or("interactive");
+    let mut result = match mode {
+        "interactive" => conn.authenticate_none(&user).await?,
+        "password" => {
+            conn.authenticate_password(&user, r.password.as_deref().context("Missing password.")?)
+                .await?
         }
-        "password" => conn
-            .authenticate_password(&user, r.password.as_deref().context("Missing password.")?)
-            .await?
-            .success(),
         "key" => {
             let desktop = s.app.state::<crate::desktop::Desktop>();
             let path = desktop
@@ -195,36 +180,99 @@ pub async fn run(
             let hash = conn.best_supported_rsa_hash().await?.flatten();
             conn.authenticate_publickey(&user, PrivateKeyWithHashAlg::new(Arc::new(key), hash))
                 .await?
-                .success()
         }
         "agent" => {
             #[cfg(windows)]
-            let mut agent = AgentClient::connect_named_pipe(r"\\.\pipe\openssh-ssh-agent").await?;
+            let mut agent = {
+                let pipe = std::env::var("SSH_AUTH_SOCK")
+                    .ok()
+                    .filter(|s| s.starts_with(r"\\.\pipe\"))
+                    .unwrap_or_else(|| r"\\.\pipe\openssh-ssh-agent".to_owned());
+                AgentClient::connect_named_pipe(pipe).await?
+            };
             #[cfg(unix)]
             let mut agent = AgentClient::connect_env().await?;
             let hash = conn.best_supported_rsa_hash().await?.flatten();
-            let mut ok = false;
+            let mut last = None;
             for identity in agent.request_identities().await? {
-                if conn
+                let attempt = conn
                     .authenticate_publickey_with(
                         &user,
                         identity.public_key().into_owned(),
                         hash,
                         &mut agent,
                     )
-                    .await?
-                    .success()
-                {
-                    ok = true;
+                    .await?;
+                let rejected = matches!(
+                    &attempt,
+                    AuthResult::Failure {
+                        partial_success: false,
+                        ..
+                    }
+                );
+                last = Some(attempt);
+                if !rejected {
                     break;
                 }
             }
-            ok
+            last.context("SSH agent has no identities.")?
         }
         _ => bail!("Unknown authentication method."),
     };
-    if !authenticated {
-        bail!("SSH authentication failed.");
+    let mut allow_discovery = mode == "interactive";
+    let mut tried_password = mode == "password";
+    let mut tried_interactive = false;
+    while let AuthResult::Failure {
+        remaining_methods,
+        partial_success,
+    } = result
+    {
+        if !allow_discovery && !partial_success {
+            bail!("SSH authentication failed.");
+        }
+        allow_discovery = false;
+        if !tried_interactive && remaining_methods.contains(&MethodKind::KeyboardInteractive) {
+            use client::KeyboardInteractiveAuthResponse as Response;
+            tried_interactive = true;
+            let mut step = conn
+                .authenticate_keyboard_interactive_start(&user, None)
+                .await?;
+            result = loop {
+                match step {
+                    Response::Success => break AuthResult::Success,
+                    Response::Failure {
+                        remaining_methods,
+                        partial_success,
+                    } => {
+                        allow_discovery = mode == "interactive";
+                        break AuthResult::Failure {
+                            remaining_methods,
+                            partial_success,
+                        };
+                    }
+                    Response::InfoRequest {
+                        name,
+                        instructions,
+                        prompts,
+                    } => {
+                        let fields = prompts
+                            .into_iter()
+                            .map(|p| json!({"prompt":p.prompt,"echo":p.echo}))
+                            .collect();
+                        let answers = prompt(s, rx, &name, &instructions, fields, true).await?;
+                        step = conn
+                            .authenticate_keyboard_interactive_respond(answers)
+                            .await?;
+                    }
+                }
+            };
+        } else if !tried_password && remaining_methods.contains(&MethodKind::Password) {
+            tried_password = true;
+            let password = ask(s, rx, "Password: ", false).await?;
+            result = conn.authenticate_password(&user, password).await?;
+        } else {
+            bail!("No further compatible SSH authentication method. Check the profile's key or login settings.");
+        }
     }
     let mut channel = conn.channel_open_session().await?;
     channel

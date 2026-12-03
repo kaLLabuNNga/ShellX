@@ -69,7 +69,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 #app.toolbar-labels .logging-button, #app.toolbar-labels .send-all-button, #app.toolbar-labels .close-all-button, #app.toolbar-labels .split-button { width: auto; min-width: 30px; gap: 6px; padding: 0 9px; font-size: 11px; }
 .toolbar-icon { display: inline-flex; align-items: center; justify-content: center; min-width: 12px; }
 .logging-button:not(:disabled):hover { border-color: light-dark(#b8c6d6, #6b7d91); }
-.logging-button.recording { border-color: light-dark(#b8c6d6, #874a48); color: light-dark(#92352a, #ffaaa1); background: light-dark(#fae1dc, #3a2425); }
+.logging-button[aria-pressed="true"], .logging-button.recording { border-color: light-dark(#b8c6d6, #874a48); color: light-dark(#92352a, #ffaaa1); background: light-dark(#fae1dc, #3a2425); }
 .send-all-button { font-size: 17px; font-weight: 700; }
 .send-all-button:hover { border-color: light-dark(#b8c6d6, #6b7d91); color: light-dark(#203247, #e7eff8); }
 .send-all-button.active { border-color: light-dark(#b8c6d6, #408f72); color: light-dark(#116342, #b7f4d5); background: light-dark(#dbefe4, #18352c); box-shadow: inset 0 0 0 1px #44c59133; }
@@ -365,3 +365,13 @@ select option { color: light-dark(#203247,#e8edf5); background: var(--surface-ra
   select option { padding: 5px 8px; border-radius: 3px; }
   select option:is(:hover,:focus-visible,:checked) { background: light-dark(#dfebf8,#304158); }
 }
+
+#hostTrust::backdrop { background: #05080dcc; }
+#hostTrust .dialog-actions { gap: 6px; flex-wrap: wrap; }
+#hostTrust.key-changed { border-top: 3px solid light-dark(#ae461d, #ef9c65); }
+#trustKeys > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 8px; align-items: center; margin: 12px 0; }
+#trustKeys strong { grid-column: 1 / -1; }
+#trustKeys code { overflow-wrap: anywhere; user-select: all; }
+.ssh-auth { position: absolute; z-index: 3; inset: 10px auto auto 10px; max-width: calc(100% - 20px); max-height: calc(100% - 20px); overflow: auto; display: grid; gap: 8px; }
+.ssh-auth h3, .ssh-auth p { margin: 0; }
+.ssh-auth label { display: grid; gap: 4px; }
