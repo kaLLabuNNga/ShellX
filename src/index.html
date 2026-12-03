@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws://127.0.0.1:5173;" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:5173;" />
     <title>Nodebox</title>
   </head>
   <body>
@@ -153,6 +153,11 @@
               <label class="settings-toggle"><input id="showRailLabels" type="checkbox" /><span><strong>Show labels in left navigation</strong><small>Display menu names next to the symbols.</small></span></label>
               <label class="settings-toggle"><input id="showToolbarLabels" type="checkbox" /><span><strong>Show labels in top toolbar</strong><small>Display text for Split View, Send to All, Close All and Logging.</small></span></label>
               <label class="settings-toggle"><input id="ciscoHighlighting" type="checkbox" /><span><strong>Cisco syntax highlighting</strong><small>Highlight statuses, interface names, addresses and configuration keywords.</small></span></label>
+            </div>
+            <div id="migrationGroup" class="settings-group hidden">
+              <div class="panel-caption">DATA MIGRATION</div>
+              <button id="importElectron" type="button">Import from Electron</button>
+              <small id="migrationStatus" role="status">Close the Electron version before importing its profiles, commands and saved logins.</small>
             </div>
           </section>
         </aside>

@@ -1,3 +1,4 @@
+import './tauri-bridge.js';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
@@ -59,6 +60,34 @@ function showToast(message) {
   toast.classList.add('visible');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('visible'), 3600);
+}
+
+if (window.__TAURI__ && navigator.userAgent.includes('Windows')) {
+  $('migrationGroup').classList.remove('hidden');
+  $('importElectron').addEventListener('click', async () => {
+    const status = $('migrationStatus');
+    if (sessions.size) { status.textContent = 'Close your terminal tabs before importing.'; return; }
+    $('importElectron').disabled = true;
+    try {
+      const { settings, unavailable } = await window.__TAURI__.core.invoke('import_electron');
+      const lists = new Set(['profiles', 'commands', 'saved-logins', 'profile-folders', 'command-folders']);
+      for (const [key, value] of Object.entries(settings)) {
+        const previous = localStorage.getItem(key);
+        if (previous === null) localStorage.setItem(key, value);
+        else if (lists.has(key.slice('nodebox.'.length))) {
+          const existing = JSON.parse(previous);
+          const ids = new Set(existing.map(item => item.id));
+          localStorage.setItem(key, JSON.stringify([...existing, ...JSON.parse(value).filter(item => !ids.has(item.id))]));
+        }
+      }
+      const message = unavailable ? `Imported. Please re-enter ${unavailable} saved password(s).` : 'Electron data imported.';
+      if (sessions.size) status.textContent = message + ' Restart Nodebox to load your settings.';
+      else { sessionStorage.setItem('nodebox.import-result', message); location.reload(); }
+    } catch (error) { status.textContent = String(error); }
+    finally { $('importElectron').disabled = false; }
+  });
+  const result = sessionStorage.getItem('nodebox.import-result');
+  if (result) { sessionStorage.removeItem('nodebox.import-result'); showToast(result); }
 }
 
 function showRestartHint(session) {

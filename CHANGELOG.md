@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.2.0) — 2026-12-03
+
+### Added
+
+- Add a Tauri 2 desktop build using the existing terminal UI and native Rust SSH, Telnet and serial transports.
+- Add native credential storage, SSH host verification, log file selection and window controls for the Tauri build.
+- Import the current Windows user's Electron profiles, folders, commands, preferences and protected saved passwords from Settings.
+- Add a Windows integration test for Electron data migration, SSH authentication, Telnet terminal input and serial port discovery.
+
+### Changed
+
+- Build and run the Tauri application by default and package a portable Windows executable that uses the system WebView2 runtime.
+
 ## [0.1.8](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.8) — 2026-12-02
 
 ### Added

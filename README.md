@@ -1,13 +1,14 @@
 # Nodebox
 
-Nodebox is a Windows-first SSH and Telnet terminal client designed for working with network devices. It brings sessions, saved commands and multi-session workflows together in one workspace.
+Nodebox is a Windows-first SSH, Telnet and serial terminal client designed for working with network devices. It brings sessions, saved commands and multi-session workflows together in one workspace.
 
 ## Download Nodebox for Windows
 
-**[Download Nodebox v0.1.8 (Windows 64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.1.8/Nodebox-0.1.8-windows-x64.zip)**
+**[Download Nodebox v0.2.0 (Windows 64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.2.0/Nodebox-0.2.0-windows-x64.zip)**
 
 1. Download the ZIP and extract it completely.
-2. Open the extracted folder and start `Nodebox.exe`.
+2. Open the extracted folder and start `Nodebox.exe`. The app uses the Microsoft Edge WebView2 Runtime.
+3. If upgrading from Electron, close the older app and choose **Settings → Import from Electron** in the new version.
 
 This is an unsigned preview release. Windows may show a security warning. No Node.js installation is needed to run the downloaded app. For release notes and other versions, see [Releases](https://github.com/kaLLabuNNga/nodebox/releases).
 
@@ -53,6 +54,19 @@ When connecting to a new device, verify its fingerprint through a trusted channe
 Telnet is unencrypted: commands and login details are transmitted in clear text. Use SSH where possible, and use Telnet only on a trusted network.
 
 For Telnet, saved logins respond once to standard `Username:`, `Login:` and `Password:` prompts during the first minute. For other prompts, enter the login details manually.
+
+## Build the Tauri version on Windows
+
+The source builds a native Rust application with the existing Nodebox interface in Microsoft Edge WebView2. Version 0.2.0 is the first Windows release built with Tauri.
+
+Install Rust for the Windows MSVC target, Visual Studio C++ Build Tools with the Windows SDK, Node.js 22.12 or newer, and pnpm. Run these commands in the repository:
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm run package:win
+```
+
+Open `Nodebox.exe` in the folder printed by the build. Windows needs the Microsoft Edge WebView2 Runtime. To migrate your existing data, close the Electron client and all terminal tabs in the new client, then choose **Settings → Import from Electron** under the same Windows account. The import merges missing profiles, folders, commands and saved logins. Existing entries take precedence. Re-enter any passwords the importer reports as unavailable.
 
 ## Feedback and issues
 

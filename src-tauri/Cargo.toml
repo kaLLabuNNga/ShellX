@@ -1,0 +1,29 @@
+[package]
+name = "nodebox-desktop"
+version = "0.2.0"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["sync", "time", "macros", "net", "io-util"] }
+russh = { version = "0.65.4", default-features = false, features = ["ring", "rsa"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rfd = { version = "0.17", features = ["common-controls-v6"] }
+uuid = { version = "1", features = ["v4"] }
+anyhow = "1"
+serialport = "4"
+keyring = { version = "3", features = ["windows-native","apple-native","sync-secret-service"] }
+arboard = "3"
+
+
+[target.'cfg(windows)'.dependencies]
+rusty-leveldb = "4"
+tempfile = "3"
+base64 = "0.22"
+aes-gcm = "0.10"
+windows-sys = { version = "0.61", features = ["Win32_Security_Cryptography","Win32_Foundation","Win32_Devices_Communication"] }

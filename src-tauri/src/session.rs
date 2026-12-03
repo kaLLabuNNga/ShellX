@@ -1,0 +1,235 @@
+use anyhow::{anyhow, Result};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::{
+    collections::HashMap,
+    fs::File,
+    io::Write,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tokio::sync::{mpsc, oneshot};
+use uuid::Uuid;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Request {
+    pub session_id: String,
+    pub host: String,
+    pub port: Option<u16>,
+    #[serde(default)]
+    pub username: String,
+    pub auth_type: Option<String>,
+    pub password: Option<String>,
+    pub key_id: Option<String>,
+    pub passphrase: Option<String>,
+    pub cols: Option<u32>,
+    pub rows: Option<u32>,
+    pub serial: Option<crate::wire::SerialSettings>,
+}
+pub enum Input {
+    Data(String),
+    Size(u32, u32),
+    Answer(String, Vec<String>),
+}
+pub struct Session {
+    pub app: AppHandle,
+    pub id: String,
+    pub host: String,
+    input: mpsc::Sender<Input>,
+    log: Mutex<Option<(File, PathBuf)>>,
+}
+impl Session {
+    pub fn event(&self, kind: &str, mut details: Value) {
+        details["type"] = json!(kind);
+        details["sessionId"] = json!(self.id);
+        let _ = self.app.emit("session-event", details);
+    }
+    pub fn output(&self, data: &[u8]) -> Result<()> {
+        if let Some((file, _)) = self.log.lock().unwrap().as_mut() {
+            file.write_all(data)?;
+        }
+        self.event("data", json!({"bytes":data}));
+        Ok(())
+    }
+}
+pub struct Ready(Option<oneshot::Sender<Result<(), String>>>);
+impl Ready {
+    pub fn connected(&mut self, s: &Session, port: u32, username: &str) {
+        s.event(
+            "connected",
+            json!({"host":s.host,"port":port,"username":username}),
+        );
+        if let Some(tx) = self.0.take() {
+            let _ = tx.send(Ok(()));
+        }
+    }
+}
+type Entry = (Arc<Session>, oneshot::Sender<()>);
+#[derive(Default)]
+pub struct Sessions(Mutex<HashMap<String, Entry>>);
+impl Sessions {
+    fn get(&self, id: &str) -> Result<Arc<Session>, String> {
+        self.0
+            .lock()
+            .unwrap()
+            .get(id)
+            .map(|(s, _)| s.clone())
+            .ok_or_else(|| "Session closed.".into())
+    }
+}
+#[tauri::command]
+pub async fn connect(app: AppHandle, request: Request, protocol: String) -> Result<(), String> {
+    Uuid::parse_str(&request.session_id).map_err(|_| "Invalid session ID.")?;
+    if request.host.trim().is_empty() || request.host.len() > 253 {
+        return Err("Invalid host.".into());
+    }
+    let id = request.session_id.clone();
+    let (input, mut rx) = mpsc::channel(256);
+    let s = Arc::new(Session {
+        app: app.clone(),
+        id: id.clone(),
+        host: request.host.clone(),
+        input,
+        log: Mutex::default(),
+    });
+    let (cancel, closed) = oneshot::channel();
+    {
+        let sessions = app.state::<Sessions>();
+        let mut map = sessions.0.lock().unwrap();
+        if map.contains_key(&id) {
+            return Err("Session already open.".into());
+        }
+        map.insert(id.clone(), (s.clone(), cancel));
+    }
+    let (tx, ready) = oneshot::channel();
+    tauri::async_runtime::spawn(async move {
+        let mut ready = Ready(Some(tx));
+        let result = tokio::select! {
+            biased;
+            _=closed=>None,
+            r=async { match protocol.as_str(){
+                "ssh"=>crate::ssh::run(&request,&s,&mut rx,&mut ready).await,
+                "telnet"=>crate::wire::telnet(&request,&s,&mut rx,&mut ready).await,
+                "serial"=>crate::wire::serial(&request,&s,&mut rx,&mut ready).await,
+                _=>Err(anyhow!("Unknown protocol.")),
+            }}=>Some(r)
+        };
+        let state = app.state::<Sessions>();
+        let mut map = state.0.lock().unwrap();
+        if map
+            .get(&id)
+            .is_some_and(|(current, _)| Arc::ptr_eq(current, &s))
+        {
+            map.remove(&id);
+            match result {
+                Some(Err(e)) => {
+                    let msg = e.to_string();
+                    let initial = ready.0.is_some();
+                    s.event(
+                        "error",
+                        json!({"message":msg,"reconnectable":!initial && protocol!="serial"}),
+                    );
+                    if let Some(tx) = ready.0.take() {
+                        let _ = tx.send(Err(msg));
+                    }
+                }
+                Some(Ok(())) => s.event("closed", json!({})),
+                None => {}
+            }
+        }
+    });
+    ready.await.map_err(|_| "Connection closed.".to_string())?
+}
+#[tauri::command]
+pub fn disconnect(state: State<Sessions>, session_id: String) -> bool {
+    state.0.lock().unwrap().remove(&session_id).is_some()
+}
+async fn send(state: State<'_, Sessions>, id: String, input: Input) -> bool {
+    let Ok(s) = state.get(&id) else { return false };
+    s.input.send(input).await.is_ok()
+}
+#[tauri::command]
+pub async fn write(
+    state: State<'_, Sessions>,
+    session_id: String,
+    data: String,
+) -> Result<bool, String> {
+    Ok(send(state, session_id, Input::Data(data)).await)
+}
+#[tauri::command]
+pub async fn resize(
+    state: State<'_, Sessions>,
+    session_id: String,
+    cols: u32,
+    rows: u32,
+) -> Result<bool, String> {
+    Ok(send(
+        state,
+        session_id,
+        Input::Size(cols.clamp(1, 1000), rows.clamp(1, 500)),
+    )
+    .await)
+}
+#[tauri::command]
+pub async fn answer(
+    state: State<'_, Sessions>,
+    session_id: String,
+    challenge_id: String,
+    responses: Vec<String>,
+) -> Result<bool, String> {
+    Ok(send(state, session_id, Input::Answer(challenge_id, responses)).await)
+}
+#[tauri::command]
+pub async fn logging(app: AppHandle, session_id: String, start: bool) -> Result<Value, String> {
+    let s = app.state::<Sessions>().get(&session_id)?;
+    if start {
+        if let Some((_, path)) = s.log.lock().unwrap().as_ref() {
+            return Ok(json!({"started":true,"path":path}));
+        }
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let name = format!(
+            "nodebox-{}-{stamp}.log",
+            s.host
+                .replace(|c: char| !c.is_ascii_alphanumeric() && c != '.', "_")
+        );
+        let Some(file) = rfd::AsyncFileDialog::new()
+            .set_title("Save session log")
+            .set_file_name(name)
+            .save_file()
+            .await
+        else {
+            return Ok(json!({"started":false}));
+        };
+        let path = file.path().to_path_buf();
+        let current = app.state::<Sessions>().get(&session_id)?;
+        if !Arc::ptr_eq(&s, &current) {
+            return Err("The session was restarted.".into());
+        }
+        let mut active = s.log.lock().unwrap();
+        if let Some((_, path)) = active.as_ref() {
+            return Ok(json!({"started":true,"path":path}));
+        }
+        let mut log = File::create(&path).map_err(|e| e.to_string())?;
+        writeln!(
+            log,
+            "# Nodebox session log\n# Host: {}\n# Raw terminal output follows.\n",
+            s.host
+        )
+        .map_err(|e| e.to_string())?;
+        app.state::<crate::desktop::Desktop>()
+            .logs
+            .lock()
+            .unwrap()
+            .insert(path.clone());
+        *active = Some((log, path.clone()));
+        Ok(json!({"started":true,"path":path}))
+    } else {
+        let log = s.log.lock().unwrap().take();
+        Ok(json!({"stopped":log.is_some(),"path":log.map(|(_,p)|p)}))
+    }
+}
