@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+
+- Remove the retired Electron client, its build dependencies and implementation-specific tests, and the original interface mockup.
+
 ## [0.3.2](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.3.2) — 2026-12-03
 
 ### Changed

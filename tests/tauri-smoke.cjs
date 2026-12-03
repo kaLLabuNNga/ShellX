@@ -110,7 +110,6 @@ async function test() {
     assert.equal(await evaluate('getComputedStyle(document.querySelector("#app")).backgroundColor'), 'rgb(255, 255, 255)');
     await evaluate('document.querySelector("#openSyntaxSettings").click();document.querySelector("#addMatch").click();document.querySelector("#customMatches input").value="Uplink [A]";document.querySelector("#syntaxSettings form").requestSubmit();true');
     assert.equal(await evaluate('JSON.parse(localStorage.getItem("nodebox.terminal-settings")).customRules[0].text'), 'Uplink [A]');
-    assert.equal(await evaluate('document.getElementById("importElectron")'), null);
     assert.ok(await evaluate('[".topbar","#terminalSettings","#syntaxSettings",".options-button","#nodeboxTheme"].every(selector=>parseInt(getComputedStyle(document.querySelector(selector)).backgroundColor.match(/[0-9]+/)[0])>210)'));
     console.log('Light theme, shortcut recording and custom syntax editor passed.');
     for (const [selector, first] of [['#profileList .profile-item','Connect'], ['#commandList .command-item','Run']]) {

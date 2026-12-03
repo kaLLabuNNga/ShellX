@@ -1,4 +1,3 @@
-// Electron supplies window.nodebox through its preload. Tauri uses the same interface.
 if (window.__TAURI__) {
   const { core, event, window: windows } = window.__TAURI__;
   const current = windows.getCurrentWindow();
