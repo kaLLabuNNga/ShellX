@@ -79,7 +79,6 @@ export function setupTerminalSettings(current, apply) {
   const terminal = byId('terminalSettings'), syntax = byId('syntaxSettings');
   const theme = byId('nodeboxTheme');
   const inputs = new Map();
-  const preview = terminal.querySelector('pre');
   let draft;
   const persist = () => localStorage.setItem(storageKey, JSON.stringify(current));
   const paletteFor = name => name === 'light' ? lightColors : defaults;
@@ -103,8 +102,6 @@ export function setupTerminalSettings(current, apply) {
       else if (input.tagName === 'BUTTON') input.textContent = draft[key];
       else input.value = draft[key];
     }
-    Object.assign(preview.style,{fontFamily:fontStack(draft.fontFamily),fontSize:draft.fontSize+'px',lineHeight:draft.lineHeight,color:draft.foreground,background:draft.background});
-    for (const span of preview.querySelectorAll('[data-color]')) span.style.color = draft[span.dataset.color];
   }
   function shortcutButton(key) {
     const button = document.createElement('button');

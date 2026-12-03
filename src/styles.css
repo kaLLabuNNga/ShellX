@@ -16,7 +16,6 @@
 #terminalSettings { color: light-dark(#203247, #e8edf5); width: min(680px, 94vw); max-height: 90vh; overflow-y: auto; color-scheme: inherit; }
 #terminalSettings::backdrop { background: #05080dcc; }
 #terminalSettings h2 { font-size: 16px; margin: 0 0 12px; }
-#terminalSettings pre { overflow: auto; padding: 12px; border-radius: 6px; margin: 0 0 12px; }
 .terminal-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); gap: 10px; }
 .terminal-fields fieldset { border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
 .terminal-fields legend { color: var(--accent); }

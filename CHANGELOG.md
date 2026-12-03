@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.1](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.3.1) — 2026-12-03
+
+### Changed
+
+- Rewrite the download and usage guide for Windows users, covering connections, multi-session workflows and terminal settings.
+
+### Removed
+
+- Remove the sample Cisco output table from Terminal customization.
+
 ## [0.3.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.3.0) — 2026-12-03
 
 ### Added

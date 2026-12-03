@@ -90,9 +90,10 @@ async function test() {
       const field = document.querySelector('#terminalSettings [name=' + ${JSON.stringify(name)} + ']');
       field.value = ${JSON.stringify(value)};
       field.dispatchEvent(new Event('input',{bubbles:true}));
-      return getComputedStyle(document.querySelector('#terminalSettings pre')).fontSize;
+      return field.value;
     })()`);
-    assert.equal(await customize('fontSize','18'), '18px');
+    assert.equal(await evaluate('document.querySelector("#terminalSettings pre") === null'), true);
+    assert.equal(await customize('fontSize','18'), '18');
     await evaluate('document.querySelector("[name=findKey]").click();document.querySelector("[name=findKey]").dispatchEvent(new KeyboardEvent("keydown",{key:"k",altKey:true,shiftKey:true,bubbles:true,cancelable:true}));true');
     await evaluate('document.querySelector("#terminalSettings form").requestSubmit();true');
     await evaluate('window.beforeReload=true;setTimeout(()=>location.reload(),0);true');
@@ -102,7 +103,7 @@ async function test() {
     await evaluate('document.querySelector("#openTerminalSettings").click();true');
     assert.equal(await evaluate('document.querySelector("#terminalSettings [name=fontSize]").value'), '18');
     await evaluate('document.querySelector("#terminalSettings [data-reset]").click();document.querySelector("#terminalSettings [data-cancel]").click();true');
-    console.log('Terminal settings preview, persistence and cancellation passed.');
+    console.log('Terminal settings persistence and cancellation passed.');
     await evaluate('let theme=document.querySelector("#nodeboxTheme");theme.value="light";theme.dispatchEvent(new Event("change"));true');
     assert.equal(await evaluate('getComputedStyle(document.querySelector("#app")).backgroundColor'), 'rgb(255, 255, 255)');
     await evaluate('document.querySelector("#openSyntaxSettings").click();document.querySelector("#addMatch").click();document.querySelector("#customMatches input").value="Uplink [A]";document.querySelector("#syntaxSettings form").requestSubmit();true');
