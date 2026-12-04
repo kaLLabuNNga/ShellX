@@ -2,7 +2,7 @@
 
 Nodebox is a terminal for managing switches, routers and servers from Windows. Connect over SSH, Telnet or a serial console. Keep device profiles and frequently used commands together, and work on up to eight terminals side by side.
 
-**[Download Nodebox 0.4.0 for Windows (64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.4.0/Nodebox-0.4.0-windows-x64.zip)** · [All releases and release notes](https://github.com/kaLLabuNNga/nodebox/releases)
+**[Download Nodebox 0.5.0 for Windows (64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.5.0/Nodebox-0.5.0-windows-x64.zip)** · [All releases and release notes](https://github.com/kaLLabuNNga/nodebox/releases)
 
 Extract the ZIP and open `Nodebox.exe`. Nodebox requires the Microsoft Edge WebView2 Runtime. This release is unsigned, so Windows SmartScreen may show a warning when you first open it.
 
@@ -18,11 +18,22 @@ If a known SSH device presents a different host key, Nodebox shows the old and n
 
 For devices that require a second factor after a key, SSH agent or password login, enter the requested response in the session tab. Recognized one-time codes appear as you type. The field is cleared after submission, outside the terminal history and session log.
 
+Click the **Terminal** icon in the left navigation to open PowerShell on this PC. Drag the navigation buttons into your preferred order. Nodebox remembers their positions. Local sessions are excluded from **Send to All**.
+
 ## Keep devices and commands organized
 
-- **Session Manager** shows open sessions above your saved profiles. Save a connected device with the **+** beside its session, then find it by name or address the next time you need it. Drag profiles and folders to arrange them.
+- **Session Manager** organizes your saved profiles. Right-click a folder and choose **Open all sessions** to open its profiles and those in its subfolders.
+- **Active Sessions** lists open sessions in its own sidebar panel. Use **+** beside a session to save it as a profile. Drag open tabs left or right to arrange them.
 - **Logins** stores reusable credentials and lets you choose a default account for new connections. Saved passwords are encrypted locally using Windows protection.
 - **Command Manager** keeps frequently used commands in searchable folders. Select a command to send it to the active terminal. Right-click a saved command or profile to edit or duplicate it.
+
+## Back up or transfer your device library
+
+Open **Settings → Import & Export** to save profiles, commands, folders and saved login assignments. Choose **Without passwords** for a readable JSON file. Anyone with the file can read its device addresses, usernames and command text, including any secrets you typed into a command.
+
+For a move to another PC, choose **With passwords** and set a separate backup password. This encrypts the whole file, including the saved device passwords. Keep the backup password somewhere safe. You need it to restore the file.
+
+On the destination PC, choose **Import backup…**, open the file and review the preview. Existing entries are skipped by default. Choose **Update existing entries** to apply changes to matching records. A backup without passwords preserves passwords already stored on that PC. Imported passwords are saved in Windows Credential Manager. Select any private key files on the destination PC and verify SSH server fingerprints when connecting.
 
 ## Work across sessions
 

@@ -1,6 +1,6 @@
 [package]
 name = "nodebox-desktop"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 publish = false
 
@@ -8,6 +8,11 @@ publish = false
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+argon2 = "0.6"
+aes-gcm = "0.11"
+getrandom = "0.4"
+zeroize = "1"
+tempfile = "3"
 tauri = { version = "2", features = [] }
 tokio = { version = "1", features = ["sync", "time", "macros", "net", "io-util"] }
 russh = { version = "0.65.4", default-features = false, features = ["ring", "rsa"] }
@@ -20,6 +25,7 @@ anyhow = "1"
 serialport = "4"
 keyring = { version = "3", features = ["windows-native","apple-native","sync-secret-service"] }
 arboard = "3"
+portable-pty = "0.9"
 
 
 [target.'cfg(windows)'.dependencies]

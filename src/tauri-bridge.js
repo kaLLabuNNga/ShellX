@@ -10,6 +10,11 @@ if (window.__TAURI__) {
   const secret = (group, id, action, password) => invoke('secret', { group, id, action, password });
   const decoders = new Map();
   window.nodebox = {
+    backupExport: (data, password) => invoke('backup_export', { data, password }),
+    backupOpen: () => invoke('backup_open'),
+    backupPreview: (token, password) => invoke('backup_preview', { token, password }),
+    backupApply: (token, profileIds, loginIds) => invoke('backup_apply', { token, profileIds, loginIds }),
+    backupFinish: (token, rollback) => invoke('backup_finish', { token, rollback }),
     minimizeWindow: () => current.minimize(),
     toggleMaximizeWindow: () => current.toggleMaximize(),
     closeWindow: () => current.close(),
@@ -27,6 +32,7 @@ if (window.__TAURI__) {
     deleteSavedLoginPassword: id => secret('login', id, 'delete'),
     connect: request => connect('ssh', request),
     connectTelnet: request => connect('telnet', request),
+    connectLocal: request => connect('local', request),
     connectSerial: request => connect('serial', request),
     listSerial: () => invoke('list_serial'),
     write: (sessionId, data) => invoke('write', { sessionId, data }),

@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod backup;
 mod desktop;
+mod local;
 mod session;
 mod ssh;
 mod wire;
@@ -9,7 +11,13 @@ fn main() {
     tauri::Builder::default()
         .manage(session::Sessions::default())
         .manage(desktop::Desktop::default())
+        .manage(backup::Backups::default())
         .invoke_handler(tauri::generate_handler![
+            backup::backup_export,
+            backup::backup_open,
+            backup::backup_preview,
+            backup::backup_apply,
+            backup::backup_finish,
             session::connect,
             session::write,
             session::resize,

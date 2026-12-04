@@ -15,3 +15,7 @@
 ## Update command
 
 When the user sends a message consisting only of `update` (case-insensitive), treat it as a request to synchronize this repository with GitHub and publish the current version as a GitHub release. Follow the changelog instructions above, inspect the local and remote state, choose an appropriate new version if needed, build and test the release, commit and push the intended changes, and upload the release and its Windows download. Verify the result and report any blockers. Preserve unrelated work and do not overwrite existing release assets.
+
+## Signed Windows packages
+
+For a signed release, build the release executable, then run `node scripts/package-windows.cjs --sign`. Set `NODEBOX_SIGNING_THUMBPRINT` to the verified publisher certificate in CurrentUser/My. Set `NODEBOX_SIGNTOOL` to the Windows SDK SignTool path if it is outside PATH. A failed signing or verification step aborts packaging; never retry a requested signed release as unsigned.

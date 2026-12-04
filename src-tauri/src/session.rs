@@ -220,6 +220,7 @@ pub async fn connect(app: AppHandle, mut request: Request, protocol: String) -> 
             biased;
             _=closed=>None,
             r=async { match protocol.as_str(){
+                "local"=>crate::local::run(&request,&s,&mut rx,&mut ready).await,
                 "ssh"=>crate::ssh::run(&request,&s,&mut rx,&mut ready).await,
                 "telnet"=>crate::wire::telnet(&request,&s,&mut rx,&mut ready).await,
                 "serial"=>crate::wire::serial(&request,&s,&mut rx,&mut ready).await,
@@ -239,7 +240,7 @@ pub async fn connect(app: AppHandle, mut request: Request, protocol: String) -> 
                     let initial = ready.0.is_some();
                     s.event(
                         "error",
-                        json!({"message":msg,"reconnectable":!initial && protocol!="serial"}),
+                        json!({"message":msg,"reconnectable":!initial && protocol!="serial" && protocol!="local"}),
                     );
                     if let Some(tx) = ready.0.take() {
                         let _ = tx.send(Err(msg));

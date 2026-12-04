@@ -1,4 +1,7 @@
 import './tauri-bridge.js';
+import { normalizeLocalBackup, validateBackup, mergeBackup } from './backup-data.mjs';
+import { setupBackupUI } from './backup-ui.js';
+import { persistBackupMetadata } from './backup-storage.mjs';
 import { showHostTrust, closeHostTrust, showAuthFields } from './ssh-prompts.js';
 import { loadSettings, setupTerminalSettings, shortcutMatches, terminalOptions } from './terminal-settings.mjs';
 import { attachManagerMenu } from './manager-menu.js';
@@ -72,6 +75,40 @@ $('username').value = '';
 $('authType').value = 'interactive';
 $('password').value = '';
 $('passphrase').value = '';
+
+function dismissOnBackdropClick(backdrop, close) {
+  let startedOutside = false;
+  backdrop.addEventListener('pointerdown', event => {
+    startedOutside = event.isPrimary && event.button === 0 && event.target === backdrop;
+  }, true);
+  backdrop.addEventListener('pointercancel', () => { startedOutside = false; });
+  backdrop.addEventListener('click', event => {
+    if (startedOutside && event.target === backdrop) close();
+    startedOutside = false;
+  });
+}
+
+let selectionDialog;
+let selectionField;
+document.addEventListener('mousedown', event => {
+  selectionDialog = event.button === 0 && event.target.closest('dialog, [role="dialog"]');
+  selectionField = event.target.closest('textarea, input');
+}, true);
+document.addEventListener('mouseup', event => {
+  const dialog = selectionDialog;
+  const field = selectionField;
+  selectionDialog = selectionField = null;
+  if (!dialog || event.button !== 0 || !preferences.autoCopy) return;
+  let text;
+  if (field) {
+    if (field.type === 'password' || field.selectionStart == null) return;
+    text = field.value.slice(field.selectionStart, field.selectionEnd);
+  } else {
+    const selection = window.getSelection();
+    if (selection?.rangeCount && dialog.contains(selection.anchorNode)) text = selection.toString();
+  }
+  if (text) window.nodebox.writeClipboardText(text).catch(error => showToast(error.message));
+}, true);
 
 function showToast(message) {
   const toast = $('toast');
@@ -215,9 +252,12 @@ function enableManagerResize() {
 
 function updateManagerPanel() {
   $('workspace').classList.toggle('panel-open', managerOpen);
-  const titles = { sessions: 'Session Manager', commands: 'Command Manager', settings: 'Settings' };
+  const titles = { active: 'Active Sessions', sessions: 'Session Manager', commands: 'Command Manager', settings: 'Settings' };
   $('managerTitle').textContent = titles[activeManager] || titles.sessions;
   $('managerPanel').setAttribute('aria-label', $('managerTitle').textContent);
+  $('activeManager').classList.toggle('hidden', activeManager !== 'active');
+  $('openActive').classList.toggle('active', managerOpen && activeManager === 'active');
+  $('openActive').setAttribute('aria-pressed', String(managerOpen && activeManager === 'active'));
   $('sessionManager').classList.toggle('hidden', activeManager !== 'sessions');
   $('commandManager').classList.toggle('hidden', activeManager !== 'commands');
   $('settingsManager').classList.toggle('hidden', activeManager !== 'settings');
@@ -250,7 +290,7 @@ function renderSessionManager() {
     name.textContent = session.host;
     const subline = document.createElement('span');
     subline.className = 'session-subline';
-    subline.textContent = session.status === 'connected' ? `${(session.protocol || 'ssh').toUpperCase()} · ${session.port}${session.username ? ` · ${session.username}` : ''}` : session.statusText;
+    subline.textContent = session.status === 'connected' ? `${(session.protocol || 'ssh').toUpperCase()} · ${session.port || 'Shell'}${session.username ? ` · ${session.username}` : ''}` : session.statusText;
     details.append(name, subline);
     select.append(state, details);
     select.addEventListener('click', () => selectSession(session.id));
@@ -260,7 +300,7 @@ function renderSessionManager() {
     save.textContent = '＋';
     save.title = 'Save session as profile';
     save.setAttribute('aria-label', `Save ${name.textContent} as profile`);
-    save.disabled = session.status !== 'connected' || session.protocol === 'serial';
+    save.disabled = session.status !== 'connected' || ['serial','local'].includes(session.protocol);
     save.addEventListener('click', () => { void openProfileForm(null, session); });
     const close = document.createElement('button');
     close.className = 'manager-session-close';
@@ -662,6 +702,27 @@ function enableProfileDrop(element, targetId) {
   });
 }
 
+let openingFolder = false;
+
+function folderProfiles(folderId, seen = new Set()) {
+  if (seen.has(folderId)) return [];
+  seen.add(folderId);
+  return profiles.filter(profile => profile.folderId === folderId).concat(
+    folders.filter(folder => folder.parentId === folderId).flatMap(folder => folderProfiles(folder.id, seen))
+  );
+}
+
+async function openFolderSessions(items) {
+  if (openingFolder || connectionInProgress) return;
+  openingFolder = true;
+  try {
+    for (const profile of items) {
+      try { await connectProfile(profile); }
+      catch (error) { showToast(error.message); }
+    }
+  } finally { openingFolder = false; }
+}
+
 function renderProfiles() {
   const list = $('profileList');
   list.replaceChildren();
@@ -679,6 +740,10 @@ function renderProfiles() {
     const nextPath = new Set([...path, folder.id]);
     const row = document.createElement('div');
     row.className = 'folder-item';
+    attachManagerMenu(row, () => {
+      const items = folderProfiles(folder.id);
+      return [['Open all sessions (' + items.length + ')', () => openFolderSessions(items), items.length > 0 && !openingFolder && !connectionInProgress]];
+    });
     makeProfileDraggable(row, 'folder', folder.id);
     enableProfileDrop(row, folder.id);
     row.style.marginLeft = `${depth * 14}px`;
@@ -811,11 +876,19 @@ function deleteFolder(folder) {
   renderProfiles();
 }
 
-async function connectProfile(profile) {
+function promptForProfile(profile, submittedAddress, message) {
+  return new Promise(resolve => {
+    pendingProfileConnection = { profile, submittedAddress, resolve };
+    openConnectionOptions();
+    showToast(message);
+  });
+}
+
+async function connectProfile(profile, submittedAddress = null) {
   $('protocol').value = profile.protocol || 'ssh';
   $('port').value = String(profile.port);
   updateProtocolUI();
-  if (profile.protocol === 'telnet') { connect(profile); return; }
+  if (profile.protocol === 'telnet') return connect(profile, submittedAddress);
   if (profile.savedLoginId) {
     const login = savedLogins.find((item) => item.id === profile.savedLoginId);
     const password = login ? await window.nodebox.getSavedLoginPassword(login.id).catch(() => null) : null;
@@ -824,8 +897,7 @@ async function connectProfile(profile) {
     $('password').value = password;
     $('authType').value = 'password';
     updateAuthForm();
-    connect(profile);
-    return;
+    return connect(profile, submittedAddress);
   }
   $('username').value = profile.username;
   $('authType').value = profile.authType;
@@ -834,21 +906,14 @@ async function connectProfile(profile) {
     const savedPassword = await window.nodebox.getProfilePassword(profile.id).catch(() => null);
     if (savedPassword) {
       $('password').value = savedPassword;
-      connect(profile);
-      return;
+      return connect(profile, submittedAddress);
     }
-    pendingProfileConnection = profile;
-    openConnectionOptions();
-    showToast('Enter the password and select Done to connect.');
-    return;
+    return promptForProfile(profile, submittedAddress, 'Enter the password and select Done to connect.');
   }
   if (profile.authType === 'key') {
-    pendingProfileConnection = profile;
-    openConnectionOptions();
-    showToast(`Enter the ${profile.authType === 'password' ? 'password' : 'private key'} and select Done to connect.`);
-    return;
+    return promptForProfile(profile, submittedAddress, 'Choose the private key and select Done to connect.');
   }
-  connect(profile);
+  return connect(profile, submittedAddress);
 }
 
 function updateProfilePasswordForm() {
@@ -958,7 +1023,7 @@ function renderCommandManager() {
     send.append(name);
     send.addEventListener('click', () => {
       const session = activeSession();
-      if (sendToAll) {
+      if (sendToAll && session?.protocol !== 'local') {
         sendToSelectedSessions(`${command.command}\r`);
       } else {
         if (!session || session.status !== 'connected' || session.authPrompt) { showToast('Connect to a device before sending a command.'); return; }
@@ -1139,7 +1204,7 @@ function renderTerminalLayout() {
     pane.append(footer);
     for (const type of ['mousedown', 'mouseup', 'contextmenu']) footer.addEventListener(type, event => event.stopPropagation());
     const session = sessions.get(current);
-    if (sendToAll && session) {
+    if (sendToAll && session && session.protocol !== 'local') {
       const target = document.createElement('input');
       target.type = 'checkbox';
       target.className = 'send-target-checkbox';
@@ -1267,7 +1332,7 @@ function updateSendToAllButton() {
 }
 
 function selectedConnectedSessions() {
-  return [...sessions.values()].filter((session) => sendTargetIds.has(session.id) && session.status === 'connected' && !session.authPrompt);
+  return [...sessions.values()].filter((session) => session.protocol !== 'local' && sendTargetIds.has(session.id) && session.status === 'connected' && !session.authPrompt);
 }
 
 function sendToSelectedSessions(data) {
@@ -1310,7 +1375,7 @@ function selectSession(sessionId) {
   $('logging').disabled = session.status !== 'connected';
   updateLoggingButton(session.logging);
   $('dimensions').textContent = `${session.terminal.cols} × ${session.terminal.rows}`;
-  if (session.status === 'connected') setStatus(`Connected · ${session.username ? `${session.username}@` : ''}${session.host}:${session.port}`, 'connected');
+  if (session.status === 'connected') setStatus(`Connected · ${session.username ? `${session.username}@` : ''}${session.host}${session.port ? ':' + session.port : ''}`, 'connected');
   else setStatus(session.statusText || 'Connecting…', session.status === 'error' ? 'error' : 'connecting');
   renderSessionManager();
   scheduleActiveTerminalFit();
@@ -1354,6 +1419,30 @@ function removeSession(sessionId, disconnect = true) {
 function createSessionTab({ id, host, port, username, protocol }) {
   const tab = document.createElement('button');
   tab.className = 'tab';
+  tab.draggable = true;
+  tab.addEventListener('dragstart', event => {
+    event.dataTransfer.setData('application/x-nodebox-tab', id);
+    event.dataTransfer.effectAllowed = 'move';
+    tab.classList.add('tab-dragging');
+  });
+  const dropSide = event => event.clientX < tab.getBoundingClientRect().left + tab.offsetWidth / 2 ? 'before' : 'after';
+  tab.addEventListener('dragover', event => {
+    if (!event.dataTransfer.types.includes('application/x-nodebox-tab')) return;
+    event.preventDefault();
+    tab.dataset.dropSide = dropSide(event);
+  });
+  tab.addEventListener('dragleave', () => delete tab.dataset.dropSide);
+  tab.addEventListener('drop', event => {
+    const source = sessions.get(event.dataTransfer.getData('application/x-nodebox-tab'))?.tab;
+    if (!source) return;
+    event.preventDefault();
+    if (source !== tab) tab[dropSide(event)](source);
+    delete tab.dataset.dropSide;
+  });
+  tab.addEventListener('dragend', () => {
+    tab.classList.remove('tab-dragging');
+    for (const target of $('tabList').children) delete target.dataset.dropSide;
+  });
   tab.type = 'button';
   tab.addEventListener('mousedown', event => { if (event.button === 2) event.preventDefault(); });
   attachManagerMenu(tab, () => {
@@ -1361,7 +1450,7 @@ function createSessionTab({ id, host, port, username, protocol }) {
     return [
       ['Restart session', () => reconnectSession(id, true), !session.reconnecting && ['connected','error','closed'].includes(session.status)],
       ['Duplicate session', () => duplicateSession(session)],
-      ['Save as profile…', () => openProfileForm(null, session), session.protocol !== 'serial'],
+      ['Save as profile…', () => openProfileForm(null, session), !['serial','local'].includes(session.protocol)],
       ['Save terminal output…', () => exportTerminal(session)],
       ['Close session', () => removeSession(id)]
     ];
@@ -1458,7 +1547,7 @@ function createSessionTab({ id, host, port, username, protocol }) {
     const current = sessions.get(id);
     if (current?.authPrompt) handleAuthInput(current, data);
     else if (current?.status === 'connected') {
-      if (sendToAll) {
+      if (sendToAll && current.protocol !== 'local') {
         sendToSelectedSessions(data);
       } else window.nodebox.write(id, data);
     }
@@ -1510,9 +1599,9 @@ function handleAuthInput(session, data) {
   }
 }
 
-async function connect(profile = null) {
+async function connect(profile = null, submittedAddress = null) {
   if (connectionInProgress) return;
-  if ($('protocol').value === 'serial') return connectSerial();
+  if ($('protocol').value === 'serial') return connectDevice('serial');
   const protocol = $('protocol').value === 'telnet' ? 'telnet' : 'ssh';
   const host = profile ? profile.host : $('host').value.trim();
   const loginId = (profile ? profile.savedLoginId : selectedSavedLoginId) || null;
@@ -1547,7 +1636,7 @@ async function connect(profile = null) {
   connectionInProgress = true;
   const id = crypto.randomUUID();
   const session = createSessionTab({ id, host, port, username, protocol });
-  if (!profile && $('host').value.trim() === host) $('host').value = '';
+  if (profile ? submittedAddress === $('host').value : $('host').value.trim() === host) $('host').value = '';
   session.profileId = profile?.id;
   session.savedLoginId = loginId;
   session.connectionRequest = {
@@ -1594,18 +1683,19 @@ async function refreshSerialPorts() {
   }
 }
 
-async function connectSerial() {
-  const host = $('serialPort').value;
+async function connectDevice(protocol) {
+  const local = protocol === 'local';
+  const host = local ? 'Local terminal' : $('serialPort').value;
   const baudRate = Number($('serialBaud').value);
   if (!host) { showToast('Choose a COM port.'); return; }
-  if (!Number.isInteger(baudRate) || baudRate < 1 || baudRate > 4000000) {
+  if (!local && (!Number.isInteger(baudRate) || baudRate < 1 || baudRate > 4000000)) {
     showToast('Enter a valid baud rate in Connection options.');
     return;
   }
   connectionInProgress = true;
   const id = crypto.randomUUID();
-  const session = createSessionTab({ id, host, port: baudRate, username: '', protocol: 'serial' });
-  session.connectionRequest = { sessionId: id, host, serial: {
+  const session = createSessionTab({ id, host, port: local ? null : baudRate, username: '', protocol });
+  session.connectionRequest = local ? {sessionId:id, host, cols:session.terminal.cols, rows:session.terminal.rows} : { sessionId: id, host, serial: {
     baudRate, dataBits: Number($('serialBits').value), stopBits: Number($('serialStop').value),
     parity: $('serialParity').value, flow: $('serialFlow').value
   } };
@@ -1632,6 +1722,7 @@ function connectSessionTransport(session, request) {
     name: profile?.name || session.host,
     folder: profile?.logFolder || $('defaultLogFolder').value || null
   } };
+  if (session.protocol === 'local') return window.nodebox.connectLocal(request);
   if (session.protocol === 'serial') return window.nodebox.connectSerial(request);
   return session.protocol === 'telnet' ? window.nodebox.connectTelnet(request) : window.nodebox.connect(request);
 }
@@ -1735,10 +1826,78 @@ async function reconnectSession(sessionId, allowConnected = false) {
   }
 }
 
+const hostField = $('host');
+const hostMatches = $('hostMatches');
+let recentHosts = [];
+try {
+  const saved = JSON.parse(localStorage.getItem('nodebox.recentHosts') || '[]');
+  if (Array.isArray(saved)) recentHosts = saved.filter(h => typeof h === 'string').slice(0, 40);
+} catch { /* Start with an empty history. */ }
+let matches = [];
+let highlighted = -1;
+function closeHostMatches() {
+  highlighted = -1;
+  matches = [];
+  hostMatches.replaceChildren();
+  hostMatches.hidden = true;
+  hostField.setAttribute('aria-expanded', 'false');
+  hostField.removeAttribute('aria-activedescendant');
+}
+function chooseHostMatch(index) {
+  const match = matches[index];
+  closeHostMatches();
+  if (!match) return;
+  if (match.profile) void connectProfile(match.profile, hostField.value);
+  else {
+    hostField.value = match.host;
+    void connect();
+  }
+}
+hostField.addEventListener('input', () => {
+  closeHostMatches();
+  const query = hostField.value.trim().toLowerCase();
+  if (!query) return;
+  const found = profiles.filter(p => p.name.toLowerCase().includes(query) || p.host.toLowerCase().includes(query));
+  const addresses = new Set(found.map(p => p.host.toLowerCase()));
+  matches = [...found.map(profile => ({host:profile.host, profile})),
+    ...recentHosts.filter(h => h.toLowerCase().includes(query) && !addresses.has(h.toLowerCase())).map(host => ({host}))].slice(0,5);
+  matches.forEach(({host,profile}, index) => {
+    const row = document.createElement('div');
+    row.id = 'hostMatch-' + index;
+    row.setAttribute('role','option');
+    row.setAttribute('aria-selected','false');
+    row.title = profile ? profile.name + ' · ' + host : host;
+    row.textContent = profile ? profile.name : host;
+    if (profile) {
+      const detail = document.createElement('small');
+      detail.textContent = ' · ' + host;
+      row.append(detail);
+    }
+    row.onmousedown = e => e.preventDefault();
+    row.onclick = () => chooseHostMatch(index);
+    hostMatches.append(row);
+  });
+  hostMatches.hidden = !matches.length;
+  hostField.setAttribute('aria-expanded', String(Boolean(matches.length)));
+});
+hostField.onblur = closeHostMatches;
 $('quickConnect').addEventListener('click', () => { void connect(); });
 $('host').addEventListener('keydown', (event) => {
+  if (event.isComposing) return;
+  if (matches.length) {
+    if (event.key === 'Escape') { event.preventDefault(); closeHostMatches(); return; }
+    if (['ArrowDown','ArrowUp'].includes(event.key)) {
+      event.preventDefault();
+      highlighted = event.key === 'ArrowDown' ? Math.min(matches.length-1,highlighted+1) : highlighted < 0 ? matches.length-1 : Math.max(0,highlighted-1);
+      [...hostMatches.children].forEach((row,i) => row.setAttribute('aria-selected',String(i===highlighted)));
+      hostField.setAttribute('aria-activedescendant',hostMatches.children[highlighted].id);
+      return;
+    }
+  }
   if (event.key !== 'Enter') return;
   event.preventDefault();
+  if (highlighted >= 0) { chooseHostMatch(highlighted); return; }
+  closeHostMatches();
   connect();
 });
 
@@ -1797,6 +1956,7 @@ function closeConnectionOptions() {
 }
 
 function cancelConnectionOptions() {
+  pendingProfileConnection?.resolve();
   pendingProfileConnection = null;
   closeConnectionOptions();
 }
@@ -1805,14 +1965,14 @@ function saveConnectionOptions() {
   const connectAfterOptions = pendingProfileConnection;
   pendingProfileConnection = null;
   closeConnectionOptions();
-  if (connectAfterOptions) connect(connectAfterOptions);
+  if (connectAfterOptions) connectAfterOptions.resolve(connect(connectAfterOptions.profile, connectAfterOptions.submittedAddress));
 }
 
 $('authType').addEventListener('change', updateAuthForm);
 $('openConnectionOptions').addEventListener('click', () => { pendingProfileConnection = null; openConnectionOptions(); });
 $('closeConnectionOptions').addEventListener('click', cancelConnectionOptions);
 $('saveOptions').addEventListener('click', saveConnectionOptions);
-$('connectionOptions').addEventListener('click', (event) => { if (event.target === $('connectionOptions')) cancelConnectionOptions(); });
+dismissOnBackdropClick($('connectionOptions'), cancelConnectionOptions);
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !$('connectionOptions').classList.contains('hidden')) cancelConnectionOptions();
 });
@@ -1841,7 +2001,7 @@ $('sendToAll').addEventListener('click', () => {
     showToast('Send to All is off.');
     return;
   }
-  const targets = [...sessions.values()].filter((session) => session.status === 'connected' && !session.authPrompt);
+  const targets = [...sessions.values()].filter((session) => session.protocol !== 'local' && session.status === 'connected' && !session.authPrompt);
   if (!targets.length) { showToast('Connect to a device before enabling Send to All.'); return; }
   sendTargetIds.clear();
   for (const session of targets) sendTargetIds.add(session.id);
@@ -1883,11 +2043,14 @@ document.addEventListener('click', (event) => {
   }
 });
 
-$('openSessions').addEventListener('click', () => {
-  if (managerOpen && activeManager === 'sessions') managerOpen = false;
-  else { managerOpen = true; activeManager = 'sessions'; }
-  updateManagerPanel();
-});
+$('openLocal').addEventListener('click', () => { if (!connectionInProgress) void connectDevice('local'); });
+for (const [button, panel] of [['openActive', 'active'], ['openSessions', 'sessions']]) {
+  $(button).addEventListener('click', () => {
+    managerOpen = !managerOpen || activeManager !== panel;
+    activeManager = panel;
+    updateManagerPanel();
+  });
+}
 $('showRailLabels').addEventListener('change', () => {
   railLabelsVisible = $('showRailLabels').checked;
   localStorage.setItem('nodebox.rail-labels', String(railLabelsVisible));
@@ -1920,7 +2083,7 @@ function closeSavedLoginsDialog() {
   $('openSavedLogins').focus();
 }
 $('closeSavedLogins').addEventListener('click', closeSavedLoginsDialog);
-$('savedLoginsDialog').addEventListener('click', (event) => { if (event.target === $('savedLoginsDialog')) closeSavedLoginsDialog(); });
+dismissOnBackdropClick($('savedLoginsDialog'), closeSavedLoginsDialog);
 document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !$('savedLoginsDialog').classList.contains('hidden')) closeSavedLoginsDialog(); });
 $('savedLoginSelect').addEventListener('change', () => {
   selectedSavedLoginId = $('savedLoginSelect').value;
@@ -1970,7 +2133,7 @@ $('profileSearch').addEventListener('input', renderProfiles);
 enableProfileDrop($('profileRootDrop'), null);
 $('cancelProfile').addEventListener('click', closeProfileForm);
 $('closeProfileDialog').addEventListener('click', closeProfileForm);
-$('profileDialog').addEventListener('click', (event) => { if (event.target === $('profileDialog')) closeProfileForm(); });
+dismissOnBackdropClick($('profileDialog'), closeProfileForm);
 $('addFolder').addEventListener('click', () => openFolderForm());
 $('cancelFolder').addEventListener('click', closeFolderForm);
 $('saveFolder').addEventListener('click', () => {
@@ -2053,7 +2216,7 @@ $('saveCommandFolder').addEventListener('click', () => {
 });
 $('cancelCommand').addEventListener('click', closeCommandForm);
 $('closeCommandDialog').addEventListener('click', closeCommandForm);
-$('commandDialog').addEventListener('click', (event) => { if (event.target === $('commandDialog')) closeCommandForm(); });
+dismissOnBackdropClick($('commandDialog'), closeCommandForm);
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   if (!$('profileDialog').classList.contains('hidden')) closeProfileForm();
@@ -2072,6 +2235,30 @@ $('saveCommand').addEventListener('click', () => {
   saveCommands();
   renderCommandManager();
   closeCommandForm();
+});
+function backupSnapshot() {
+  return normalizeLocalBackup({
+    version: 1, profiles, profileFolders: folders, commands, commandFolders, savedLogins,
+    defaultLoginId: defaultSavedLoginId() || null
+  });
+}
+
+function commitBackup(data) {
+  persistBackupMetadata(localStorage, data);
+  profiles = data.profiles;
+  folders = data.profileFolders;
+  commands = data.commands;
+  commandFolders = data.commandFolders;
+  savedLogins = data.savedLogins;
+  selectedSavedLoginId = loadSavedLoginSelection();
+  renderProfiles();
+  renderCommandManager();
+  renderSavedLogins();
+}
+
+setupBackupUI({
+  snapshot: backupSnapshot, validate: validateBackup, merge: mergeBackup,
+  commit: commitBackup, api: window.nodebox, onError: showToast
 });
 restoreRailOrder();
 enableRailReorder();
@@ -2165,6 +2352,10 @@ window.nodebox.onSessionEvent((event) => {
     showToast('Logging failed for ' + session.host + ': ' + event.message);
   }
   if (event.type === 'connected') {
+    if (!['serial','local'].includes(session.protocol)) {
+      recentHosts = [session.host, ...recentHosts.filter(h => h.toLowerCase() !== session.host.toLowerCase())].slice(0,40);
+      localStorage.setItem('nodebox.recentHosts', JSON.stringify(recentHosts));
+    }
     session.status = 'connected';
     setLoggingState(session, Boolean(event.logPath), event.logPath);
     session.username = event.username || session.connectionRequest?.username || '';
@@ -2174,9 +2365,9 @@ window.nodebox.onSessionEvent((event) => {
     session.tab.querySelector('.tab-state').classList.add('connected');
     renderSessionManager();
     const identity = event.username ? ` as ${event.username}` : '';
-    session.terminal.writeln(`\r\n\x1b[32mConnected to ${event.host}:${event.port}${identity}.\x1b[0m\r\n`);
+    session.terminal.writeln(`\r\n\x1b[32mConnected to ${event.host}${event.port ? ':' + event.port : ''}${identity}.\x1b[0m\r\n`);
     if (activeSessionId === session.id) {
-      setStatus(`Connected · ${event.username ? `${event.username}@` : ''}${event.host}:${event.port}`, 'connected');
+      setStatus(`Connected · ${event.username ? `${event.username}@` : ''}${event.host}${event.port ? ':' + event.port : ''}`, 'connected');
       $('logging').disabled = false;
       updateLoggingButton(session.logging);
       scheduleActiveTerminalFit();

@@ -11,7 +11,8 @@
       <header class="topbar">
         <div class="brand" aria-label="Nodebox"><span class="brand-mark" aria-hidden="true">N</span></div>
         <div class="quick-connect">
-          <input id="host" class="host-input" placeholder="IP address or DNS name" title="Press Enter to connect" aria-label="IP address or DNS name. Press Enter to connect." />
+          <input id="host" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hostMatches" class="host-input" placeholder="IP address or DNS name" title="Press Enter to connect" aria-label="IP address or DNS name. Press Enter to connect." />
+          <div id="hostMatches" role="listbox" aria-label="Matching profiles and addresses" hidden></div>
           <select id="serialPort" class="host-input hidden" aria-label="COM port"></select>
           <button id="quickConnect" class="options-button" type="button" title="Connect" aria-label="Connect">→</button>
           <select id="protocol" class="protocol-badge" aria-label="Connection protocol"><option value="ssh">SSH</option><option value="telnet">Telnet</option><option value="serial">Serial</option></select>
@@ -50,14 +51,22 @@
       </header>
 
       <div id="workspace" class="workspace panel-open">
-        <nav class="side-rail" aria-label="Managers">
+        <nav class="side-rail" aria-label="Navigation">
           <button id="openSessions" class="rail-button active" type="button" aria-label="Session Manager" aria-pressed="true" title="Session Manager">
             <span class="rail-icon" aria-hidden="true">▤</span>
             <span class="rail-label">Sessions</span>
           </button>
+          <button id="openActive" class="rail-button" type="button" aria-label="Active Sessions" aria-pressed="false" title="Active Sessions">
+            <span class="rail-icon" aria-hidden="true">▣</span>
+            <span class="rail-label">Active</span>
+          </button>
           <button id="openCommands" class="rail-button" type="button" aria-label="Command Manager" aria-pressed="false" title="Command Manager">
             <span class="rail-icon" aria-hidden="true">⌘</span>
             <span class="rail-label">Commands</span>
+          </button>
+          <button id="openLocal" class="rail-button" type="button" aria-label="Open local terminal" title="Open local terminal">
+            <span class="rail-icon" aria-hidden="true">›_</span>
+            <span class="rail-label">Terminal</span>
           </button>
           <button id="openSettings" class="rail-button" type="button" aria-label="Settings" aria-pressed="false" title="Settings">
             <span class="rail-icon" aria-hidden="true">⚙</span>
@@ -72,11 +81,12 @@
             <button id="closeManager" class="icon-button" type="button" aria-label="Close manager">×</button>
           </div>
 
-          <section id="sessionManager" class="manager-content">
-            <div class="panel-caption">ACTIVE SESSIONS</div>
+          <section id="activeManager" class="manager-content hidden">
             <div id="sessionList" class="session-list"></div>
             <div id="sessionEmpty" class="manager-empty">Connected sessions will appear here.</div>
-            <div class="profiles-section">
+          </section>
+          <section id="sessionManager" class="manager-content">
+            <div>
               <div class="profiles-heading">
                 <div class="panel-caption">SAVED PROFILES</div>
                 <div class="profile-add-actions">
@@ -108,7 +118,7 @@
                 </div>
                 <label id="profileUsernameOption">SSH user name <span class="optional-label">optional</span><input id="profileUsername" maxlength="128" placeholder="Leave blank to enter it in the terminal" /></label>
                 <label id="profilePasswordOption" class="profile-password-option hidden">SSH password<input id="profilePassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved password" /></label>
-                <label id="saveProfilePasswordOption" class="save-profile-password hidden"><input id="saveProfilePassword" type="checkbox" /> Save password securely on this device</label>
+              <label id="saveProfilePasswordOption" class="save-profile-password hidden"><input id="saveProfilePassword" type="checkbox" /> Save password securely on this device</label>
                 <p id="profileSshNote" class="profile-note">Saved passwords are encrypted by Windows and are only used for this profile. SSH keys are selected for each connection.</p>
                 <p id="profileTelnetNote" class="profile-note hidden">Telnet is unencrypted. Saved login details are sent in plain text when matching prompts appear.</p>
                 <label>Automatic logging<select id="profileLogMode"><option value="inherit">Use global setting</option><option value="always">Always log</option><option value="never">Never log automatically</option></select></label>
@@ -166,6 +176,13 @@
               <label for="defaultLogFolder">Default log folder</label>
               <input id="defaultLogFolder" readonly placeholder="Documents / Nodebox Logs" />
               <button id="browseDefaultLog" type="button" class="secondary-button">Browse…</button>
+            </div>
+            <div class="settings-group">
+              <div class="panel-caption">IMPORT &amp; EXPORT</div>
+              <div class="settings-links">
+                <button class="secondary-button" type="button" id="openBackupExport">Export backup…</button>
+                <button class="secondary-button" type="button" id="openBackupImport">Import backup…</button>
+              </div>
             </div>
           </section>
         </aside>
@@ -230,7 +247,7 @@
             </div>
             <label id="portOption" class="option-wide">Port<input id="port" type="number" min="1" max="65535" value="22" /></label>
             <label id="usernameOption" class="option-wide">SSH user name <span class="optional-label">optional</span><input id="username" placeholder="Leave blank to enter it in the terminal" /></label>
-            <label id="authOption" class="option-wide">Authentication<select id="authType"><option value="interactive">Prompt on connection</option><option value="agent">SSH agent</option><option value="password">Password</option><option value="key">SSH key</option></select></label>
+              <label id="authOption" class="option-wide">Authentication<select id="authType"><option value="interactive">Prompt on connection</option><option value="agent">SSH agent</option><option value="password">Password</option><option value="key">SSH key</option></select></label>
             <p id="telnetNotice" class="option-wide profile-note hidden">Telnet is unencrypted. Saved login details are sent in plain text when matching prompts appear.</p>
             <label id="passwordOption" class="option-wide hidden">Password<input id="password" type="password" autocomplete="off" /></label>
             <div id="keyOption" class="key-option hidden">
@@ -247,6 +264,33 @@
       <div id="toast" role="status" aria-live="polite"></div>
     </div>
     <script type="module" src="/renderer.js"></script>
+    <dialog id="backupDialog" class="dialog-card" aria-labelledby="backupTitle">
+      <form id="backupForm" autocomplete="off">
+        <h2 id="backupTitle">Export backup</h2>
+        <section id="backupExportOptions">
+          <label class="settings-toggle">
+            <input id="backupEncrypted" type="checkbox" />
+            <span><strong>Include saved passwords</strong><small>Encrypt the entire backup with a separate backup password.</small></span>
+          </label>
+          <p id="backupPlainNote" class="backup-note">The JSON file is readable. Commands are exported exactly as saved, including any credentials typed into their text.</p>
+        </section>
+        <div id="backupPasswordFields" hidden>
+          <label class="backup-field">Backup password<input id="backupPassword" type="password" autocomplete="new-password" /></label>
+          <label id="backupConfirmLabel" class="backup-field">Confirm backup password<input id="backupConfirm" type="password" autocomplete="new-password" /></label>
+          <p id="backupRecoveryNote" class="backup-note">Keep this password somewhere safe. You will need it to open the backup.</p>
+        </div>
+        <section id="backupPreview" hidden aria-label="Backup contents">
+          <dl id="backupCounts"></dl>
+          <label class="settings-toggle"><input id="backupUpdate" type="checkbox" /><span><strong>Update existing entries</strong><small>By default, entries with the same ID are skipped.</small></span></label>
+        </section>
+        <p id="backupMessage" class="backup-note" role="status"></p>
+        <p id="backupError" role="alert"></p>
+        <div class="dialog-actions">
+          <button type="button" id="backupCancel" class="secondary-button">Cancel</button>
+          <button type="submit" id="backupSubmit" class="small-primary-button">Export…</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="hostTrust" class="dialog-card" aria-labelledby="trustTitle">
       <h2 id="trustTitle"></h2><strong id="trustEndpoint"></strong><p id="trustInfo"></p>
       <div id="trustKeys"></div>

@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+## [0.5.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.5.0) — 2026-12-04
+
+### Added
+
+- Reorder open tabs by dragging, launch all saved profiles in a folder and its subfolders, and manage open sessions from the dedicated Active Sessions sidebar panel.
+
+- Automatically negotiate Group14 SHA-1 with older SSH servers when no preferred modern key exchange is available.
+
+- Back up and restore profiles, commands, folders and shared logins. Export readable JSON without stored passwords, or encrypt the entire backup with a separate passphrase to transfer saved passwords. Preview imports and choose how to handle existing entries.
+
+- Support optional Authenticode signing and timestamp verification before creating Windows release archives.
+
+- Open a local PowerShell terminal from the reorderable left navigation with interactive input, resizing and independent session tabs.
+
+- Show matching profiles and recent addresses only while typing in Quick Connect, with mouse and keyboard selection.
+
+### Changed
+
+- Restyle session tabs with rounded corners, a right-hand close control and a terminal status icon.
+
+### Fixed
+
+- Clear the submitted search text when connecting from a profile suggestion.
+
+- Keep edit dialogs open when a text selection ends outside the dialog. Mouse selections in dialogs respect the copy-on-release setting and exclude password fields.
+
 ## [0.4.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.4.0) — 2026-12-03
 
 ### Added

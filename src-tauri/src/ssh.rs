@@ -116,10 +116,11 @@ pub async fn run(
         endpoint: format!("{}:{}", r.host.to_lowercase(), port),
         app: s.app.clone(),
     };
-    let config = client::Config {
+    let mut config = client::Config {
         keepalive_interval: None,
         ..Default::default()
     };
+    config.preferred.kex.to_mut().push(russh::kex::DH_G14_SHA1);
     let mut conn = tokio::time::timeout(
         Duration::from_secs(120),
         async {

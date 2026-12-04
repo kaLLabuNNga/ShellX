@@ -38,7 +38,9 @@ async function test() {
   });
   const otp = '639142';
   let authAttempts = 0;
-  const ssh = new Server({ hostKeys: [privateKey] }, client => {
+  const negotiated = [];
+  const acceptTestClient = client => {
+    client.on('handshake', result => negotiated.push(result.kex));
     client.on('error', () => {});
     let signed = false;
     client.on('authentication', auth => {
@@ -67,7 +69,9 @@ async function test() {
         stream.on('data', data => stream.write(data));
       });
     }));
-  });
+  };
+  const ssh = new Server({ hostKeys: [privateKey], algorithms: { kex: ['diffie-hellman-group14-sha1', 'diffie-hellman-group14-sha256'] } }, acceptTestClient);
+  const legacy = new Server({ hostKeys: [privateKey], algorithms: { kex: ['diffie-hellman-group14-sha1'] } }, acceptTestClient);
   const telnet = net.createServer(socket => {
     socket.on('error', error => { if (error.code !== 'ECONNRESET') throw error; });
     socket.pipe(socket);
@@ -78,13 +82,14 @@ async function test() {
   let ws;
   try {
     await new Promise((resolve, reject) => agent.once('error', reject).listen(agentSocket, resolve));
+    const legacyPort = await listen(legacy);
     const sshPort = await listen(ssh);
     const telnetPort = await listen(telnet);
     const debugPort = await listen(portProbe);
     await new Promise(resolve => portProbe.close(resolve));
     const profileDir = path.join(temp, 'nodebox');
     await fs.mkdir(profileDir);
-    await fs.writeFile(path.join(temp, 'nodebox', 'known-hosts.json'), JSON.stringify({['127.0.0.1:' + sshPort]: fingerprint}));
+    await fs.writeFile(path.join(temp, 'nodebox', 'known-hosts.json'), JSON.stringify({['127.0.0.1:' + sshPort]: fingerprint, ['127.0.0.1:' + legacyPort]: fingerprint}));
     child = spawn(path.resolve(process.argv[2] || path.join(__dirname, '../src-tauri/target/release/nodebox-desktop.exe')), [], {
       windowsHide: true,
       env: { ...process.env, APPDATA: temp, SSH_AUTH_SOCK: agentSocket, WEBVIEW2_USER_DATA_FOLDER: path.join(temp, 'wv'),
@@ -104,18 +109,31 @@ async function test() {
       pending.get(msg.id)?.(msg);
       pending.delete(msg.id);
     };
-    async function evaluate(expression) {
+    async function send(method, params) {
       const id = ++sequence;
       const timer = AbortSignal.timeout(15000);
       const response = await new Promise((resolve, reject) => {
         timer.addEventListener('abort', () => reject(new Error('WebView operation timed out')), { once: true });
         pending.set(id, resolve);
-        ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+        ws.send(JSON.stringify({ id, method, params }));
       });
       if (response.error || response.result.exceptionDetails) throw new Error(response.result?.exceptionDetails?.exception?.description || 'WebView evaluation failed');
-      return response.result.result.value;
+      return response.result;
+    }
+    async function evaluate(expression) {
+      const result = await send('Runtime.evaluate', {expression, awaitPromise:true, returnByValue:true});
+      return result.result.value;
     }
     await until(() => evaluate('Boolean(window.nodebox && document.querySelector("#openTerminalSettings")?.onclick)'), 'Nodebox UI');
+    assert.ok(await evaluate(`(() => {
+      document.querySelector('#openBackupExport').click();
+      const dlg = document.querySelector('#backupDialog');
+      if (!dlg.open || !document.querySelector('#backupPasswordFields').hidden) return false;
+      document.querySelector('#backupEncrypted').click();
+      const visible = !document.querySelector('#backupPasswordFields').hidden;
+      document.querySelector('#backupCancel').click();
+      return visible && !dlg.open;
+    })()`), 'backup dialog and password mode');
     await evaluate('localStorage.setItem("nodebox.profiles",JSON.stringify([{id:crypto.randomUUID(),name:"Test router",logMode:"always",logFolder:' + JSON.stringify(profileDir) + ',host:"127.0.0.1",protocol:"telnet",port:' + telnetPort + '}]));localStorage.setItem("nodebox.commands",JSON.stringify([{id:crypto.randomUUID(),name:"Version",command:"show version"}]));true');
     await evaluate('document.querySelector("#openTerminalSettings").click();true');
     assert.ok(await evaluate(`['body', '.topbar', '#terminalSettings', '#terminalSettings [name=fontSize]'].every(selector =>
@@ -130,11 +148,20 @@ async function test() {
     assert.equal(await customize('fontSize','18'), '18');
     await evaluate('document.querySelector("[name=findKey]").click();document.querySelector("[name=findKey]").dispatchEvent(new KeyboardEvent("keydown",{key:"k",altKey:true,shiftKey:true,bubbles:true,cancelable:true}));true');
     await evaluate('document.querySelector("#terminalSettings form").requestSubmit();true');
+    assert.ok(await evaluate(`(() => {
+      const rail=document.querySelector('.side-rail'), local=document.querySelector('#openLocal'), transfer=new DataTransfer();
+      if (![...rail.children].every(b=>b.draggable)) return false;
+      local.dispatchEvent(new DragEvent('dragstart',{dataTransfer:transfer}));
+      rail.firstElementChild.dispatchEvent(new DragEvent('dragover',{clientY:0,cancelable:true}));
+      local.dispatchEvent(new DragEvent('dragend'));
+      return rail.firstElementChild===local;
+    })()`));
     await evaluate('window.beforeReload=true;setTimeout(()=>location.reload(),0);true');
     await until(async () => {
       try { return await evaluate('!window.beforeReload && document.querySelector("#openTerminalSettings")?.onclick && !document.querySelector("#terminalSettings").open && !!window.nodebox'); } catch { return false; }
     }, 'terminal settings reload');
     await evaluate('document.querySelector("#openTerminalSettings").click();true');
+    assert.equal(await evaluate('document.querySelector(".side-rail").firstElementChild.id'), 'openLocal');
     assert.equal(await evaluate('document.querySelector("#terminalSettings [name=fontSize]").value'), '18');
     await evaluate('document.querySelector("#terminalSettings [data-reset]").click();document.querySelector("#terminalSettings [data-cancel]").click();true');
     console.log('Terminal settings persistence and cancellation passed.');
@@ -158,6 +185,20 @@ async function test() {
       await until(() => evaluate('document.querySelectorAll(' + JSON.stringify(selector) + ').length === 2'), 'duplicate from menu');
     }
     console.log('Saved profile and command context menus passed.');
+    assert.ok(await evaluate(`(() => {
+      const field = document.querySelector('#host'), list = document.querySelector('#hostMatches');
+      field.focus();
+      if (!list.hidden) return false;
+      field.value = 'Test router';
+      field.dispatchEvent(new Event('input'));
+      if (list.hidden || !list.children.length || field.hasAttribute('aria-activedescendant')) return false;
+      field.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown'}));
+      if (list.firstChild.getAttribute('aria-selected') !== 'true') return false;
+      field.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
+      field.value = '';
+      return list.hidden;
+    })()`));
+
     const ports = await evaluate('window.nodebox.listSerial()');
     assert.ok(Array.isArray(ports) && ports.every(p => typeof p.path === 'string'));
     console.log('Serial enumeration passed (' + ports.length + ' ports).');
@@ -166,6 +207,10 @@ async function test() {
     assert.equal(await evaluate('document.querySelector("#autoLogEnabled").checked'), false);
     await evaluate('document.querySelector("#globalLogging").click();true');
     assert.equal(await evaluate('document.querySelector("#autoLogEnabled").checked'), true);
+    const legacyRequest = {sessionId:randomUUID(), host:'127.0.0.1', port:legacyPort, username:'fixture', authType:'password', password};
+    assert.equal(await evaluate('window.nodebox.connect('+JSON.stringify(legacyRequest)+').then(()=>true,e=>String(e))'), true);
+    await evaluate('window.nodebox.disconnect('+JSON.stringify(legacyRequest.sessionId)+')');
+    assert.equal(negotiated.at(-1), 'diffie-hellman-group14-sha1');
     for (const [protocol, port, trigger] of [['ssh', sshPort, 'enter'], ['telnet', telnetPort, 'button'], ['telnet', telnetPort, 'profile']]) {
       if (trigger === 'button') {
         await evaluate('document.querySelector("#autoLogEnabled").click();true');
@@ -182,6 +227,7 @@ async function test() {
       }
       assert.equal(await evaluate('document.querySelector("#host").value'), trigger === 'profile' ? 'next-device' : '');
       await until(() => evaluate('document.querySelector("#statusText").textContent.includes(' + JSON.stringify(':' + port) + ') && document.querySelector("#statusText").textContent.startsWith("Connected")'), protocol + ' login');
+      if (protocol === 'ssh') assert.equal(negotiated.at(-1), 'diffie-hellman-group14-sha256');
       assert.equal(await evaluate('getComputedStyle(document.querySelector(".terminal-pane.active .xterm-rows")).fontSize'), '18px');
       await evaluate('document.dispatchEvent(new KeyboardEvent("keydown",{key:"k",altKey:true,shiftKey:true,bubbles:true}));true');
       assert.ok(await evaluate('!document.querySelector("#terminalFind").classList.contains("hidden")'));
@@ -211,6 +257,26 @@ async function test() {
       console.log(protocol.toUpperCase() + ' UI login and UTF-8 round trip passed.');
     }
     await evaluate('document.querySelector("#globalLogging").click();document.querySelector("#profileList .profile-action").click();true');
+    const coords = await evaluate(`(() => {
+      window.nodebox.writeClipboardText = async text => { window.copiedSelection = text; };
+      const field = document.querySelector('#profileName');
+      field.value = 'Selection test';
+      field.scrollIntoView({block:'nearest'});
+      const bounds = field.getBoundingClientRect();
+      return {x:Math.ceil(bounds.left+parseFloat(getComputedStyle(field).paddingLeft)+1), y:Math.floor(bounds.top+bounds.height/2), outside:innerWidth-4};
+    })()`);
+    const mouse = (type,x,buttons) => send('Input.dispatchMouseEvent',{type,x,y:coords.y,buttons,button:'left',clickCount:1});
+    await mouse('mousePressed',coords.x,1);
+    for (const offset of [5, 15, 30, 60, 120]) await mouse('mouseMoved',coords.x+offset,1);
+    await mouse('mouseMoved',coords.outside,1);
+    await mouse('mouseReleased',coords.outside,0);
+    assert.ok(await evaluate('document.querySelector("#profileName").checkVisibility()'));
+    assert.equal(await evaluate('window.copiedSelection'), 'Selection test');
+    await mouse('mousePressed',coords.outside,1);
+    await mouse('mouseReleased',coords.outside,0);
+    assert.equal(await evaluate('document.querySelector("#profileName").checkVisibility()'), false);
+    await evaluate('document.querySelector("#profileList .profile-action").click();true');
+    console.log('Dragging a selection outside the editor copies the text and keeps the editor open.');
     assert.ok(await evaluate('["profileLogMode","profileLogFolder","browseProfileLog","resetProfileLog"].every(id => document.querySelector("#profileDialog #"+id)?.checkVisibility())'), 'Logging controls visible in the open profile editor');
     await evaluate('document.querySelector("#profileLogMode").value="never";document.querySelector("#saveProfile").click();true');
     await until(() => evaluate('JSON.parse(localStorage.getItem("nodebox.profiles")).some(p=>p.logMode==="never")'), 'profile policy saved');
@@ -243,6 +309,18 @@ async function test() {
     assert.ok(await evaluate('!document.querySelector(".ssh-auth") && !document.querySelector(".terminal-pane.active").textContent.includes('+JSON.stringify(otp)+')'));
     await fs.writeFile(knownPath, JSON.stringify({['127.0.0.1:'+sshPort]:fingerprint}));
     console.log('Changed key blocked before authentication, trust once and agent plus visible OTP passed.');
+    await evaluate('const address=document.querySelector("#host");address.value="Test router";address.dispatchEvent(new Event("input"));document.querySelector("#hostMatches [role=option]").click();true');
+    assert.equal(await evaluate('document.querySelector("#host").value'), '');
+    await until(() => evaluate('document.querySelector("#statusText").textContent.startsWith("Connected")'), 'connection from address suggestion');
+    await evaluate('(async()=>{window.localOutput="";window.localOff=await window.__TAURI__.event.listen("session-event",({payload:e})=>{if(e.type==="connected" && e.host==="Local terminal")window.localId=e.sessionId;if(e.sessionId===window.localId && e.type==="data")window.localOutput+=new TextDecoder().decode(Uint8Array.from(e.bytes));if(e.sessionId===window.localId && e.type==="closed")window.localExited=true});document.querySelector("#openLocal").click()})()');
+    await until(() => evaluate('Boolean(window.localId) && window.localOutput.includes("PS ")'), 'local PowerShell prompt');
+    await evaluate('window.nodebox.resize(window.localId, 90, 30)');
+    await evaluate('window.nodebox.write(window.localId,"Write-Output (124 * 357)\\r")');
+    await until(() => evaluate('window.localOutput.includes("44268")'), 'local PowerShell command output');
+    await evaluate('window.nodebox.write(window.localId,"exit\\r")');
+    await until(() => evaluate('Boolean(window.localExited)'), 'local shell exit');
+    await evaluate('window.localOff();true');
+    console.log('Profile suggestion clearing and interactive local PowerShell start, resize, command and exit passed.');
     const interactiveId = randomUUID();
     await evaluate('(async ({id,port,password})=>{const prompts=[];const off=await window.__TAURI__.event.listen("session-event",({payload})=>{if(payload.sessionId===id && payload.type==="auth-prompt"){prompts.push(payload.prompts[0].echo);window.nodebox.respondAuth(id,payload.challengeId,[payload.prompts[0].echo?"fixture":password]);}});try{await window.nodebox.connect({sessionId:id,host:"127.0.0.1",port,username:"",authType:"interactive"});if(JSON.stringify(prompts)!=="[true,false]")throw new Error("Unexpected authentication prompt sequence");}finally{off();await window.nodebox.disconnect(id);}})(' + JSON.stringify({id:interactiveId,port:sshPort,password}) + ')');
     console.log('Interactive SSH username and hidden password prompts passed.');
@@ -262,6 +340,31 @@ async function test() {
       await until(() => evaluate('document.querySelector("#statusText").textContent.startsWith("Connected")'), 'repeated login after replacement');
       console.log('Explicit host key replacement and subsequent verification passed.');
     }
+    await evaluate(`(() => {
+      const library = ['Parent', 'Child'].map((name, i) => ({id:crypto.randomUUID(), name}));
+      library[1].parentId = library[0].id;
+      localStorage.setItem('nodebox.profile-folders',JSON.stringify(library));
+      localStorage.setItem('nodebox.profiles',JSON.stringify(library.map(folder => ({id:crypto.randomUUID(), name:folder.name, folderId:folder.id, protocol:'telnet', host:'127.0.0.1', port:${telnetPort}, logMode:'never'}))));
+      window.beforeReload=true; setTimeout(()=>location.reload(),0);
+    })()`);
+    await until(async () => {
+      try { return await evaluate('!window.beforeReload && !!document.querySelector("#profileList .folder-item")'); } catch { return false; }
+    }, 'folder library');
+    await evaluate(`document.querySelector('#profileList .folder-item').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));true`);
+    assert.equal(await evaluate('document.querySelector(".manager-context-menu button").textContent'), 'Open all sessions (2)');
+    await evaluate('document.querySelector(".manager-context-menu button").click();true');
+    await until(() => evaluate('document.querySelectorAll("#tabList .tab-state.connected").length === 2'), 'nested folder connections');
+    assert.ok(await evaluate(`(() => {
+      const [a,b]=document.querySelectorAll('#tabList .tab');
+      const transfer=new DataTransfer();
+      a.dispatchEvent(new DragEvent('dragstart',{dataTransfer:transfer}));
+      b.dispatchEvent(new DragEvent('drop',{dataTransfer:transfer,clientX:b.getBoundingClientRect().right}));
+      a.dispatchEvent(new DragEvent('dragend'));
+      document.querySelector('#openActive').click();
+      return document.querySelector('#tabList').lastElementChild===a && document.querySelector('#sessionManager').classList.contains('hidden') &&
+        document.querySelector('#managerTitle').textContent==='Active Sessions' && document.querySelector('#activeManager #sessionList').children.length===2;
+    })()`));
+    console.log('Folder launch, tab reordering and Active Sessions navigation passed.');
   } finally {
     ws?.close();
     if (child && child.exitCode === null) {
@@ -271,6 +374,7 @@ async function test() {
     }
     if (rememberedTestTarget) execFileSync('cmdkey.exe', ['/delete:' + rememberedTestTarget], { windowsHide: true });
     agent.close();
+    legacy.close();
     ssh.close();
     telnet.close();
     await fs.rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });

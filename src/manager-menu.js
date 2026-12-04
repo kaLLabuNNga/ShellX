@@ -25,7 +25,7 @@ export function attachManagerMenu(row, entries) {
     }).filter(button => !button.disabled);
     menu.addEventListener('keydown', key => {
       const step = { ArrowDown: 1, ArrowUp: -1 }[key.key];
-      if (!step) return;
+      if (!step || !buttons.length) return;
       key.preventDefault();
       buttons[(buttons.indexOf(document.activeElement) + step + buttons.length) % buttons.length].focus();
     });
@@ -39,6 +39,6 @@ export function attachManagerMenu(row, entries) {
     const y = event.clientY || anchor.bottom;
     menu.style.left = Math.max(0, Math.min(x, innerWidth - menu.offsetWidth)) + 'px';
     menu.style.top = Math.max(0, Math.min(y, innerHeight - menu.offsetHeight)) + 'px';
-    buttons[0].focus();
+    buttons[0]?.focus();
   });
 }
