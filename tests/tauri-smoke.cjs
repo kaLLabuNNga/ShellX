@@ -72,7 +72,9 @@ async function test() {
   };
   const ssh = new Server({ hostKeys: [privateKey], algorithms: { kex: ['diffie-hellman-group14-sha1', 'diffie-hellman-group14-sha256'] } }, acceptTestClient);
   const legacy = new Server({ hostKeys: [privateKey], algorithms: { kex: ['diffie-hellman-group14-sha1'] } }, acceptTestClient);
+  const telnetClients = [];
   const telnet = net.createServer(socket => {
+    telnetClients.push(socket);
     socket.on('error', error => { if (error.code !== 'ECONNRESET') throw error; });
     socket.pipe(socket);
   });
@@ -365,6 +367,28 @@ async function test() {
         document.querySelector('#managerTitle').textContent==='Active Sessions' && document.querySelector('#activeManager #sessionList').children.length===2;
     })()`));
     console.log('Folder launch, tab reordering and Active Sessions navigation passed.');
+    await evaluate('document.querySelector("#sendToAll").click()');
+    const targetCount = () => evaluate('Number(document.querySelector("#sendToAllCount").textContent)');
+    assert.equal(await targetCount(), 2);
+    const pair = telnetClients.slice(-2);
+    for (const client of pair) client.resetAndDestroy();
+    await until(async () => await targetCount() === 0, 'both targets disconnected');
+    assert.ok(await evaluate('document.querySelector(".send-target-checkbox:disabled")?.checked'));
+    await until(async () => await targetCount() === 2, 'both targets automatically reconnected');
+    const restored = telnetClients.slice(-2);
+    const output = ['', ''];
+    restored.forEach((socket,i) => socket.on('data', data => output[i] += data.toString()));
+    await evaluate('document.querySelector(".command-send").click()');
+    await until(() => output.every(s => s.includes('show version')), 'command delivered to both reconnected targets');
+    await evaluate('document.querySelector(".send-target-checkbox").click()');
+    assert.equal(await targetCount(),1);
+    for (const socket of restored) socket.end();
+    await until(() => evaluate('document.querySelectorAll(".tab-state.error").length === 2'), 'both sessions closed');
+    await evaluate('document.querySelectorAll(".tab-reconnect").forEach(b => b.click())');
+    await until(() => evaluate('document.querySelectorAll(".tab-state.connected").length === 2'), 'manual restart');
+    assert.equal(await targetCount(),1);
+    console.log('Send to All preserves selections through simultaneous automatic and manual reconnects.');
+
   } finally {
     ws?.close();
     if (child && child.exitCode === null) {

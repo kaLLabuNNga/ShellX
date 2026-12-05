@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.5.1](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.5.1) — 2026-12-05
+
+### Fixed
+
+- Preserve Send to All selections across disconnects, authentication and reconnects. Selected sessions resume receiving input after connecting again.
+
 ## [0.5.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.5.0) — 2026-12-04
 
 ### Added

@@ -1319,7 +1319,7 @@ function updateSendToAllButton() {
   for (const target of document.querySelectorAll('.send-target-checkbox')) {
     const session = sessions.get(target.dataset.sessionId);
     target.disabled = session?.status !== 'connected' || Boolean(session.authPrompt);
-    target.checked = !target.disabled && sendTargetIds.has(target.dataset.sessionId);
+    target.checked = sendTargetIds.has(target.dataset.sessionId);
   }
   const count = selectedConnectedSessions().length;
   const label = sendToAll ? `Send to All: On · ${count} selected` : 'Send to All: Off';
@@ -2356,6 +2356,7 @@ window.nodebox.onSessionEvent((event) => {
       recentHosts = [session.host, ...recentHosts.filter(h => h.toLowerCase() !== session.host.toLowerCase())].slice(0,40);
       localStorage.setItem('nodebox.recentHosts', JSON.stringify(recentHosts));
     }
+    session.authPrompt = null;
     session.status = 'connected';
     setLoggingState(session, Boolean(event.logPath), event.logPath);
     session.username = event.username || session.connectionRequest?.username || '';
@@ -2374,7 +2375,6 @@ window.nodebox.onSessionEvent((event) => {
     }
   }
   if (event.type === 'auth-prompt') {
-    sendTargetIds.delete(session.id);
     const prompts = Array.isArray(event.prompts) ? event.prompts : [];
     session.status = 'authenticating';
     session.statusText = 'Waiting for login details…';
@@ -2400,7 +2400,6 @@ window.nodebox.onSessionEvent((event) => {
   }
   if (event.type === 'error') {
     if (session.reconnecting) return;
-    sendTargetIds.delete(session.id);
     const wasConnected = session.status === 'connected';
     session.status = 'error';
     session.authPrompt = null;
@@ -2419,7 +2418,6 @@ window.nodebox.onSessionEvent((event) => {
   }
   if (event.type === 'closed') {
     if (session.reconnecting) return;
-    sendTargetIds.delete(session.id);
     session.status = 'closed';
     session.terminal.writeln('\r\n\x1b[33mSession disconnected.\x1b[0m');
     showRestartHint(session);
