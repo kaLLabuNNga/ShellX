@@ -297,7 +297,7 @@ async function test() {
       assert.deepEqual(await evaluate('[...document.querySelectorAll("#trustKeys code")].map(e=>e.textContent)'), ['SHA256:previousTestKey',fingerprint]);
       assert.ok(await evaluate('document.activeElement.dataset.decision==="cancel" && document.querySelector("[data-decision=once]").hidden'));
       await evaluate('document.activeElement.click();true');
-      await until(() => evaluate('document.querySelector(".tab.active")?.querySelector(".tab-state.error") !== null'), 'cancelled connection');
+      await until(() => evaluate('document.querySelector(".tab.active.error") !== null'), 'cancelled connection');
       assert.equal(authAttempts,before);
     }
     await fs.writeFile(knownPath,'{}');
@@ -355,7 +355,7 @@ async function test() {
     await evaluate(`document.querySelector('#profileList .folder-item').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));true`);
     assert.equal(await evaluate('document.querySelector(".manager-context-menu button").textContent'), 'Open all sessions (2)');
     await evaluate('document.querySelector(".manager-context-menu button").click();true');
-    await until(() => evaluate('document.querySelectorAll("#tabList .tab-state.connected").length === 2'), 'nested folder connections');
+    await until(() => evaluate('document.querySelectorAll("#tabList .tab.connected").length === 2'), 'nested folder connections');
     assert.ok(await evaluate(`(() => {
       const [a,b]=document.querySelectorAll('#tabList .tab');
       const transfer=new DataTransfer();
@@ -370,6 +370,8 @@ async function test() {
     await evaluate('document.querySelector("#sendToAll").click()');
     const targetCount = () => evaluate('Number(document.querySelector("#sendToAllCount").textContent)');
     assert.equal(await targetCount(), 2);
+    assert.equal(await evaluate('document.querySelector("#autoReconnectEnabled").checked'), false);
+    await evaluate('document.querySelector("#autoReconnectEnabled").click()');
     const pair = telnetClients.slice(-2);
     for (const client of pair) client.resetAndDestroy();
     await until(async () => await targetCount() === 0, 'both targets disconnected');
@@ -383,11 +385,28 @@ async function test() {
     await evaluate('document.querySelector(".send-target-checkbox").click()');
     assert.equal(await targetCount(),1);
     for (const socket of restored) socket.end();
-    await until(() => evaluate('document.querySelectorAll(".tab-state.error").length === 2'), 'both sessions closed');
+    await until(() => evaluate('document.querySelectorAll(".tab.error").length === 2'), 'both sessions closed');
     await evaluate('document.querySelectorAll(".tab-reconnect").forEach(b => b.click())');
-    await until(() => evaluate('document.querySelectorAll(".tab-state.connected").length === 2'), 'manual restart');
+    await until(() => evaluate('document.querySelectorAll(".tab.connected").length === 2'), 'manual restart');
     assert.equal(await targetCount(),1);
     console.log('Send to All preserves selections through simultaneous automatic and manual reconnects.');
+    assert.ok(await evaluate('document.querySelector("#autoReconnectEnabled").checked && !document.querySelector(".tab-state")'));
+    for (const mode of ['always', 'never']) {
+      await evaluate('document.querySelector("#autoReconnectEnabled").click();document.querySelector("#profileList .profile-action").click();true');
+      assert.equal(await evaluate('localStorage.getItem("nodebox.autoReconnectEnabled")'), String(mode === 'never'));
+      await until(() => evaluate('!document.querySelector("#profileDialog").classList.contains("hidden")'), 'profile editor');
+      await evaluate('document.querySelector("#profileReconnectMode").value='+JSON.stringify(mode)+';document.querySelector("#saveProfile").click();true');
+      await until(() => evaluate('JSON.parse(localStorage.getItem("nodebox.profiles"))[0].reconnectMode') .then(value => value === mode), 'saved reconnect override');
+      for (const client of telnetClients.slice(-2)) client.resetAndDestroy();
+      await until(() => evaluate('document.querySelectorAll(".tab.connected").length === 0'), 'interrupted pair');
+      // Tab order was reversed earlier, so the edited parent profile is last.
+      await until(() => evaluate('document.querySelectorAll(".tab.connected").length === 1'), 'single automatic reconnect');
+      assert.equal(await evaluate('document.querySelector("#tabList").lastElementChild.classList.contains("connected")'), mode === 'always');
+      await evaluate('document.querySelector(".tab.error .tab-reconnect").click()');
+      await until(() => evaluate('document.querySelectorAll(".tab.connected").length === 2'), 'manual restart with automatic reconnect off');
+    }
+    console.log('Automatic reconnect follows global policy and both profile overrides.');
+
 
   } finally {
     ws?.close();

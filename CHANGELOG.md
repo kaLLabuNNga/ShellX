@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [0.6.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.6.0) — 2026-12-05
+
+### Added
+
+- Configure automatic reconnect for interrupted SSH and Telnet connections globally and override it per profile. Automatic reconnect is off by default. Backups include profile overrides.
+
+### Removed
+
+- Remove the terminal icon from session tabs.
+
 ## [0.5.1](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.5.1) — 2026-12-05
 
 ### Fixed

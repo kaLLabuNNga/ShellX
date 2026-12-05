@@ -86,6 +86,7 @@ fn credential_ids(data: &Value) -> Result<Ids> {
                 "username",
                 "authType",
                 "legacyKex",
+                "reconnectMode",
                 "logMode",
                 "logFolder",
                 "savedLoginId",

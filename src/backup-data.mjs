@@ -2,7 +2,7 @@ const commonFields = ['id', 'name'];
 const folderFields = [...commonFields, 'parentId'];
 const recordFields = {
   profileFolders: folderFields,
-  profiles: [...commonFields, 'host', 'port', 'protocol', 'username', 'authType', 'legacyKex', 'logMode', 'logFolder', 'savedLoginId', 'folderId'],
+  profiles: [...commonFields, 'host', 'port', 'protocol', 'username', 'authType', 'legacyKex', 'reconnectMode', 'logMode', 'logFolder', 'savedLoginId', 'folderId'],
   commandFolders: folderFields,
   commands: [...commonFields, 'command', 'folderId'],
   savedLogins: [...commonFields, 'username']
@@ -66,6 +66,7 @@ export function normalizeLocalBackup(data) {
     profile.protocol ??= 'ssh';
     profile.username ??= '';
     profile.authType ??= 'interactive';
+    profile.reconnectMode ??= 'inherit';
     profile.logMode ??= 'inherit';
     profile.logFolder ??= '';
     if (!loginIds.has(profile.savedLoginId)) profile.savedLoginId = null;
@@ -102,6 +103,7 @@ export function validateBackup(data) {
     requireValue(Number.isInteger(profile.port) && profile.port > 0 && profile.port <= 65535, 'invalid port.');
     requireValue(['ssh','telnet'].includes(profile.protocol), 'unsupported protocol.');
     requireValue(['interactive','agent','password','key'].includes(profile.authType), 'unsupported authentication method.');
+    requireValue(profile.reconnectMode === undefined || ['inherit','always','never'].includes(profile.reconnectMode), 'invalid automatic reconnect mode.');
     requireValue(['inherit','always','never'].includes(profile.logMode), 'invalid automatic logging mode.');
     checkText(profile.username, 'Profile username', { optional: true });
     checkText(profile.logFolder, 'Log folder', { optional: true });

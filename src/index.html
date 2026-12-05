@@ -121,6 +121,7 @@
               <label id="saveProfilePasswordOption" class="save-profile-password hidden"><input id="saveProfilePassword" type="checkbox" /> Save password securely on this device</label>
                 <p id="profileSshNote" class="profile-note">Saved passwords are encrypted by Windows and are only used for this profile. SSH keys are selected for each connection.</p>
                 <p id="profileTelnetNote" class="profile-note hidden">Telnet is unencrypted. Saved login details are sent in plain text when matching prompts appear.</p>
+                <label>Automatic reconnect<select id="profileReconnectMode"><option value="inherit">Use global setting</option><option value="always">On</option><option value="never">Off</option></select></label>
                 <label>Automatic logging<select id="profileLogMode"><option value="inherit">Use global setting</option><option value="always">Always log</option><option value="never">Never log automatically</option></select></label>
                 <label>Log folder<input id="profileLogFolder" readonly placeholder="Use default log folder" /></label>
                 <div><button id="browseProfileLog" type="button" class="secondary-button">Browse…</button> <button id="resetProfileLog" type="button" class="secondary-button">Use default folder</button></div>
@@ -170,6 +171,10 @@
               <label class="theme-setting">Nodebox theme<select id="nodeboxTheme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
             </div>
             <div class="settings-links"><button class="secondary-button" type="button" id="openTerminalSettings">Terminal customization…</button><button class="secondary-button" type="button" id="openSyntaxSettings">Syntax highlighting…</button></div>
+            <div class="settings-group">
+              <div class="panel-caption">CONNECTIONS</div>
+              <label class="settings-toggle"><input id="autoReconnectEnabled" type="checkbox" /><span><strong>Automatic reconnect</strong><small>Retry interrupted SSH and Telnet connections unless a profile overrides this setting.</small></span></label>
+            </div>
             <div class="settings-group">
               <div class="panel-caption">LOGGING</div>
               <label class="settings-toggle"><input id="autoLogEnabled" type="checkbox" /><span><strong>Automatically log all sessions</strong><small>Applies to new connections and reconnects unless a profile overrides it.</small></span></label>

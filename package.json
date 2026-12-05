@@ -1,6 +1,6 @@
 {
   "name": "nodebox",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "author": "Nodebox",
   "description": "A Windows-first SSH, Telnet and serial terminal client built with Tauri and Rust.",

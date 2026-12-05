@@ -364,6 +364,7 @@ function loadProfiles() {
         port,
         protocol: profile.protocol === 'telnet' ? 'telnet' : 'ssh',
         username: typeof profile.username === 'string' ? profile.username : '',
+        reconnectMode: ['always', 'never'].includes(profile.reconnectMode) ? profile.reconnectMode : 'inherit',
         logMode: ['always','never'].includes(profile.logMode) ? profile.logMode : 'inherit',
         logFolder: typeof profile.logFolder === 'string' ? profile.logFolder : '',
         authType: profileAuthTypes.has(profile.authType) ? profile.authType : 'interactive',
@@ -801,6 +802,8 @@ async function openProfileForm(profile = null, sourceSession = null) {
     : false;
   $('profileName').value = profile?.name || sourceSession?.host || '';
   $('profileHost').value = profile?.host || sourceSession?.host || $('host').value.trim();
+  const original = profile || profiles.find(item => item.id === sourceSession?.profileId);
+  $('profileReconnectMode').value = original?.reconnectMode || 'inherit';
   $('profileLogMode').value = profile?.logMode || 'inherit';
   $('profileLogFolder').value = profile?.logFolder || '';
   $('profileProtocol').value = profile?.protocol || sourceSession?.protocol || $('protocol').value;
@@ -1455,7 +1458,7 @@ function createSessionTab({ id, host, port, username, protocol }) {
       ['Close session', () => removeSession(id)]
     ];
   });
-  tab.innerHTML = `<span class="tab-state"></span><span class="tab-label"></span><span class="tab-reconnect hidden" role="button" tabindex="0" title="Reconnect session" aria-label="Reconnect session">↻</span><span class="tab-close" aria-label="Close session">×</span>`;
+  tab.innerHTML = `<span class="tab-label"></span><span class="tab-reconnect hidden" role="button" tabindex="0" title="Reconnect session" aria-label="Reconnect session">↻</span><span class="tab-close" aria-label="Close session">×</span>`;
   tab.querySelector('.tab-label').textContent = host;
   tab.addEventListener('click', (event) => {
     if (event.target.closest('.tab-reconnect')) { void reconnectSession(id); return; }
@@ -1659,7 +1662,7 @@ async function connect(profile = null, submittedAddress = null) {
   } catch (error) {
     session.status = 'error';
     session.statusText = error.message;
-    session.tab.querySelector('.tab-state').classList.add('error');
+    session.tab.classList.add('error');
     renderSessionManager();
     session.terminal.writeln(`\r\n\x1b[31mConnection failed: ${error.message}\x1b[0m`);
     showRestartHint(session);
@@ -1705,7 +1708,7 @@ async function connectDevice(protocol) {
     if (!sessions.has(id)) return;
     session.status = 'error';
     session.statusText = error.message;
-    session.tab.querySelector('.tab-state').classList.add('error');
+    session.tab.classList.add('error');
     session.terminal.writeln(error.message);
     showRestartHint(session);
     renderSessionManager();
@@ -1727,13 +1730,23 @@ function connectSessionTransport(session, request) {
   return session.protocol === 'telnet' ? window.nodebox.connectTelnet(request) : window.nodebox.connect(request);
 }
 
+$('autoReconnectEnabled').checked = localStorage.getItem('nodebox.autoReconnectEnabled') === 'true';
+$('autoReconnectEnabled').onchange = event => localStorage.setItem('nodebox.autoReconnectEnabled', String(event.target.checked));
+
+function automaticReconnectEnabled(session) {
+  const mode = profiles.find(item => item.id === session.profileId)?.reconnectMode;
+  if (mode === 'always') return true;
+  if (mode === 'never') return false;
+  return $('autoReconnectEnabled').checked;
+}
+
 function scheduleReconnect(session, attempt = 1) {
   if (session.reconnectCancelled || !sessions.has(session.id)) return;
-  if (attempt > 3) {
+  if (attempt > 3 || !automaticReconnectEnabled(session)) {
     session.reconnecting = false;
     session.status = 'error';
-    session.statusText = 'Reconnect failed after 3 attempts.';
-    session.terminal.writeln('\r\n\x1b[31mReconnect failed after 3 attempts.\x1b[0m');
+    session.statusText = attempt > 3 ? 'Reconnect failed after 3 attempts.' : 'Automatic reconnect is off.';
+    session.terminal.writeln('\r\n' + session.statusText);
     showRestartHint(session);
     renderSessionManager();
     if (activeSessionId === session.id) setStatus(session.statusText, 'error');
@@ -1747,6 +1760,7 @@ function scheduleReconnect(session, attempt = 1) {
   renderSessionManager();
   if (activeSessionId === session.id) { $('logging').disabled = true; updateLoggingButton(false); setStatus(session.statusText, 'connecting'); }
   session.reconnectTimer = setTimeout(async () => {
+    if (!automaticReconnectEnabled(session)) return scheduleReconnect(session, attempt);
     if (session.reconnectCancelled || !sessions.has(session.id)) return;
     try {
       await connectSessionTransport(session, { ...session.connectionRequest, cols: session.terminal.cols, rows: session.terminal.rows });
@@ -1783,7 +1797,7 @@ async function duplicateSession(source) {
     if (!sessions.has(id)) return;
     copy.status = 'error';
     copy.statusText = error.message;
-    copy.tab.querySelector('.tab-state').classList.add('error');
+    copy.tab.classList.add('error');
     copy.terminal.writeln('Connection failed: ' + error.message);
     showRestartHint(copy);
     renderSessionManager();
@@ -1800,7 +1814,7 @@ async function reconnectSession(sessionId, allowConnected = false) {
   session.authPrompt = null;
   session.status = 'connecting';
   session.statusText = `Reconnecting to ${session.host}…`;
-  session.tab.querySelector('.tab-state').classList.remove('error', 'connected');
+  session.tab.classList.remove('error', 'connected');
   selectSession(sessionId);
   session.terminal.writeln(`\r\n\x1b[33m${session.statusText}\x1b[0m`);
   try {
@@ -1818,7 +1832,7 @@ async function reconnectSession(sessionId, allowConnected = false) {
     session.authPrompt = null;
     session.status = 'error';
     session.statusText = error.message;
-    session.tab.querySelector('.tab-state').classList.add('error');
+    session.tab.classList.add('error');
     session.terminal.writeln(`\r\n\x1b[31mReconnect failed: ${error.message}\x1b[0m`);
     showRestartHint(session);
     renderSessionManager();
@@ -2191,7 +2205,7 @@ $('saveProfile').addEventListener('click', async () => {
     return;
   }
   const folderId = $('profileFolder').value || null;
-  const profile = { id: profileId, name, host, port, protocol, username, authType: safeAuthType, folderId, savedLoginId, logMode: $('profileLogMode').value, logFolder: $('profileLogFolder').value };
+  const profile = { id: profileId, name, host, port, protocol, username, authType: safeAuthType, folderId, savedLoginId, reconnectMode: $('profileReconnectMode').value, logMode: $('profileLogMode').value, logFolder: $('profileLogFolder').value };
   if (editingProfileId) profiles = profiles.map((item) => item.id === editingProfileId ? profile : item);
   else profiles.push(profile);
   saveProfiles();
@@ -2362,8 +2376,8 @@ window.nodebox.onSessionEvent((event) => {
     session.username = event.username || session.connectionRequest?.username || '';
     session.tab.querySelector('.tab-label').textContent = event.host;
     session.statusText = `Connected to ${event.host}`;
-    session.tab.querySelector('.tab-state').classList.remove('error');
-    session.tab.querySelector('.tab-state').classList.add('connected');
+    session.tab.classList.remove('error');
+    session.tab.classList.add('connected');
     renderSessionManager();
     const identity = event.username ? ` as ${event.username}` : '';
     session.terminal.writeln(`\r\n\x1b[32mConnected to ${event.host}${event.port ? ':' + event.port : ''}${identity}.\x1b[0m\r\n`);
@@ -2404,8 +2418,8 @@ window.nodebox.onSessionEvent((event) => {
     session.status = 'error';
     session.authPrompt = null;
     session.statusText = event.message;
-    session.tab.querySelector('.tab-state').classList.remove('connected');
-    session.tab.querySelector('.tab-state').classList.add('error');
+    session.tab.classList.remove('connected');
+    session.tab.classList.add('error');
     renderSessionManager();
     session.terminal.writeln(`\r\n\x1b[31m${(session.protocol || 'ssh').toUpperCase()} error: ${event.message}\x1b[0m`);
     if (activeSessionId === session.id) setStatus(`${(session.protocol || 'ssh').toUpperCase()} error · ${event.message}`, 'error');
@@ -2413,7 +2427,7 @@ window.nodebox.onSessionEvent((event) => {
       setLoggingState(session, false);
       session.terminal.writeln('\x1b[33mLogging stopped for this connection.\x1b[0m');
     }
-    if (event.reconnectable) scheduleReconnect(session);
+    if (event.reconnectable && automaticReconnectEnabled(session)) scheduleReconnect(session);
     else if (wasConnected) showRestartHint(session);
   }
   if (event.type === 'closed') {
@@ -2422,8 +2436,8 @@ window.nodebox.onSessionEvent((event) => {
     session.terminal.writeln('\r\n\x1b[33mSession disconnected.\x1b[0m');
     showRestartHint(session);
     if (session.logging) setLoggingState(session, false);
-    session.tab.querySelector('.tab-state').classList.remove('connected');
-    session.tab.querySelector('.tab-state').classList.add('error');
+    session.tab.classList.remove('connected');
+    session.tab.classList.add('error');
     renderSessionManager();
     if (activeSessionId === session.id) { $('logging').disabled = true; updateLoggingButton(false); setStatus('Disconnected', 'idle'); }
   }
