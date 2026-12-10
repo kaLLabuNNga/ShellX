@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- Include the GPL license, versioned third-party license notices, and corresponding-source information in the Windows installer and portable ZIP. Link to the matching source tag from the release notes.
+- Display the ShellX copyright notice in the README and under Settings → Updates.
+- Show an example switch session and saved device profiles in a ShellX screenshot in the README.
+
 ## [0.9.3](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.3) — 2026-12-10
 
 ### Added

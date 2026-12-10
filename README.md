@@ -4,6 +4,8 @@ ShellX is a terminal for managing switches, routers and servers from Windows. Co
 
 **[Download ShellX for Windows](https://github.com/kaLLabuNNga/ShellX/releases/latest)** · [All releases and release notes](https://github.com/kaLLabuNNga/ShellX/releases)
 
+![ShellX on Windows showing saved device profiles and syntax-highlighted output from an example switch session.](docs/shellx-screenshot.png)
+
 Choose the Windows installer or extract the portable ZIP and open `ShellX.exe`. ShellX requires the Microsoft Edge WebView2 Runtime. ShellX verifies updates with the Tauri signature. Windows SmartScreen can still show a warning for downloads without a Windows publisher signature.
 
 ## Connect to a device
@@ -61,7 +63,11 @@ On Windows x64 with pnpm, Rust (MSVC), and the Visual Studio C++ build tools ins
 
 ## License
 
+Copyright © 2026 Tino Krampitz
+
 ShellX is licensed under the [GNU General Public License v3.0 only](LICENSE).
+
+The Windows installer and portable ZIP include `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt`, and `SOURCE-CODE.txt`. The latter points to the exact release tag or the matching source archive provided alongside an unpublished preview. The third-party notices identify the dependency versions and their source locations.
 
 ## Publish updates
 

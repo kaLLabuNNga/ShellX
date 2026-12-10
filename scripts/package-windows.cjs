@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { version } = require('../package.json');
+const { files: licenseFiles, output: licenseDirectory, previewSourceArchive } = require('./windows-license-files.cjs');
 
 if (process.platform !== 'win32' || process.arch !== 'x64') {
   throw new Error('Build the Windows x64 package on Windows x64.');
@@ -9,11 +10,20 @@ if (process.platform !== 'win32' || process.arch !== 'x64') {
 
 const root = path.resolve(__dirname, '..');
 const versionFolder = path.join(root, 'releases', 'v' + version);
-const folder = process.argv.includes('--preview') ? path.join(versionFolder, 'preview') : versionFolder;
+const zipEntries = ['ShellX.exe', ...licenseFiles];
+if (process.argv[2] === '--verify-zip') {
+  const entries = execFileSync('tar.exe', ['-tf', process.argv[3]], { encoding: 'utf8' }).trim().split(/\r?\n/);
+  if (entries.length !== zipEntries.length || !zipEntries.every(file => entries.includes(file))) {
+    throw new Error('Unexpected portable ZIP contents.');
+  }
+  return;
+}
+const preview = process.argv.includes('--preview');
+const folder = preview ? path.join(versionFolder, 'preview') : versionFolder;
 const signed = process.argv.includes('--sign');
 const updater = process.argv.includes('--updater');
 const includeInstaller = updater || process.argv.includes('--installer');
-if (includeInstaller && (signed || (!updater && !process.argv.includes('--preview')))) {
+if (includeInstaller && (signed || (!updater && !preview))) {
   throw new Error('Use --installer for previews or --updater for a Tauri-signed release.');
 }
 const thumbprint = (process.env.SHELLX_SIGNING_THUMBPRINT || '').trim();
@@ -32,8 +42,22 @@ try {
   }
   const name = 'ShellX-' + version + '-windows-x64.zip';
   const zip = path.join(staging, name);
-  execFileSync('tar.exe', ['-a', '-cf', zip, '-C', staging, 'ShellX.exe'], { windowsHide: true });
-  const files = ['ShellX.exe', name];
+  for (const file of licenseFiles) {
+    fs.copyFileSync(path.join(licenseDirectory, file), path.join(staging, file));
+  }
+  execFileSync('tar.exe', ['-a', '-cf', zip, '-C', staging, ...zipEntries], { windowsHide: true });
+  const files = [...zipEntries, name];
+  if (preview) {
+    const tracked = execFileSync('git', ['ls-files', '-z', '--cached'], { cwd: root, encoding: 'utf8' });
+    const packaging = execFileSync('git', [
+      'ls-files', '-z', '--others', '--exclude-standard', '--',
+      'docs/shellx-screenshot.png', 'scripts/windows-license-files.cjs', 'scripts/third-party/',
+    ], { cwd: root, encoding: 'utf8' });
+    execFileSync('tar.exe', ['-czf', path.join(staging, previewSourceArchive), '--null', '-T', '-'], {
+      cwd: root, input: tracked + packaging, windowsHide: true,
+    });
+    files.push(previewSourceArchive);
+  }
   if (includeInstaller) {
     const installer = `ShellX_${version}_x64-setup.exe`;
     const installerSource = path.join(root, 'src-tauri/target/release/bundle/nsis', installer);

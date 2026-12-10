@@ -1,16 +1,16 @@
 {
   "name": "shellx",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "private": true,
   "license": "GPL-3.0-only",
   "author": "ShellX",
   "description": "A Windows-first SSH, Telnet and serial terminal client built with Tauri and Rust.",
   "scripts": {
     "build": "vite build",
-    "build:tauri": "vite build && cargo build --manifest-path src-tauri/Cargo.toml --release --locked --features tauri/custom-protocol",
-    "dev": "vite build && cargo run --manifest-path src-tauri/Cargo.toml --locked --features tauri/custom-protocol",
-    "start": "vite build && cargo run --manifest-path src-tauri/Cargo.toml --locked --features tauri/custom-protocol --release",
-    "package:win": "vite build && cargo build --manifest-path src-tauri/Cargo.toml --release --locked --features tauri/custom-protocol && node scripts/package-windows.cjs",
+    "build:tauri": "vite build && node scripts/windows-license-files.cjs && cargo build --manifest-path src-tauri/Cargo.toml --release --locked --features tauri/custom-protocol",
+    "dev": "vite build && node scripts/windows-license-files.cjs && cargo run --manifest-path src-tauri/Cargo.toml --locked --features tauri/custom-protocol",
+    "start": "vite build && node scripts/windows-license-files.cjs && cargo run --manifest-path src-tauri/Cargo.toml --locked --features tauri/custom-protocol --release",
+    "package:win": "pnpm run build:tauri && node scripts/package-windows.cjs",
     "package:win:preview": "tauri build --ci --no-sign -- --locked && node scripts/package-windows.cjs --preview --installer",
     "release:win": "pwsh -NoProfile -File scripts/release-windows.ps1",
     "test:tauri": "node tests/tauri-smoke.cjs"

@@ -111,7 +111,9 @@ try {
     $zip = "ShellX-$versionText-windows-x64.zip"
     $files = @($installer, "$installer.sig", $zip, 'latest.json', 'CHANGELOG.md')
     if (!$resume) {
-        if (Test-Path -LiteralPath $folder) { throw "Local release folder already exists: $folder" }
+        if ((Test-Path -LiteralPath $folder) -and (Get-ChildItem -LiteralPath $folder -Force | Where-Object { !$_.PSIsContainer -or $_.Name -ne 'preview' })) {
+            throw "Local release files already exist in $folder."
+        }
         foreach ($file in $metadata) { $original[$file] = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $file)) }
         foreach ($file in $metadata[0..3]) {
             $text = Get-Content -LiteralPath $file -Raw
@@ -131,6 +133,8 @@ try {
     }
     $notes = [regex]::Match((Get-Content CHANGELOG.md -Raw), "(?ms)^## \[$([regex]::Escape($versionText))\][^\r\n]*\r?\n(.*?)(?=^## |\z)").Groups[1].Value.Trim()
     if (!$notes) { throw "CHANGELOG.md has no release notes for $tag." }
+    $sourceUrl = Invoke-Checked node @('-p', "require('./scripts/windows-license-files.cjs').sourceUrl")
+    $notes += "`n`n[Download the corresponding source code for $tag]($sourceUrl)."
 
     if (!$resume) {
         $rustBin = Join-Path $env:USERPROFILE '.cargo/bin'
@@ -185,8 +189,7 @@ try {
         throw 'The local manifest does not match the installer signature and version.'
     }
     if ((Get-FileHash CHANGELOG.md).Hash -ne (Get-FileHash (Join-Path $folder 'CHANGELOG.md')).Hash) { throw 'Local release changelog differs from the source.' }
-    $zipEntries = @(Invoke-Checked tar.exe @('-tf', (Join-Path $folder $zip)))
-    if ($zipEntries.Count -ne 1 -or $zipEntries[0] -ne 'ShellX.exe') { throw 'Unexpected portable ZIP contents.' }
+    Invoke-Checked node @('scripts/package-windows.cjs', '--verify-zip', (Join-Path $folder $zip))
 
     if (!$resume) {
         Invoke-Checked git (@('add', '--') + $metadata)

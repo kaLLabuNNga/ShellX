@@ -2,11 +2,11 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "ShellX",
   "mainBinaryName": "shellx-desktop",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "identifier": "com.shellx.terminal",
   "build": {
     "frontendDist": "../dist",
-    "beforeBuildCommand": "pnpm run build"
+    "beforeBuildCommand": "pnpm run build && node scripts/windows-license-files.cjs"
   },
   "app": {
     "withGlobalTauri": true,
@@ -30,6 +30,12 @@
     "active": true,
     "targets": ["nsis"],
     "icon": ["icons/icon.ico"],
+    "licenseFile": "../LICENSE",
+    "resources": {
+      "gen/windows-licenses/LICENSE.txt": "LICENSE.txt",
+      "gen/windows-licenses/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt",
+      "gen/windows-licenses/SOURCE-CODE.txt": "SOURCE-CODE.txt"
+    },
     "windows": {
       "nsis": {
         "installMode": "currentUser"
