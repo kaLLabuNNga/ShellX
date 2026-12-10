@@ -117,7 +117,7 @@ pub fn open_downloads() -> Result<(), String> {
     #[cfg(target_os = "linux")]
     let program = "xdg-open";
     std::process::Command::new(program)
-        .arg("https://github.com/kaLLabuNNga/ShellX-Downloads/releases")
+        .arg("https://github.com/kaLLabuNNga/ShellX/releases")
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())

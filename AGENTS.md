@@ -20,8 +20,8 @@
 
 ## Update command
 
-When the user sends a message consisting only of `update` (case-insensitive), treat it as a request to synchronize this repository with GitHub and publish the current version as a GitHub release. Follow the changelog instructions above, inspect the local and remote state, choose an appropriate new version if needed, build and test the release, commit and push the intended changes, and upload the release and its Windows download. Verify the result and report any blockers. Preserve unrelated work and do not overwrite existing release assets.
+When the user sends a message consisting only of `update` (case-insensitive), review and commit the intended changes on `main`, preserving unrelated work, then run `pnpm run release:win`. Use `pnpm run release:win -Plan` to preview the version or `pnpm run release:win -Version X.Y.Z` when a particular version is intended. The script runs the release checks, pushes the source and version tag, and publishes the Tauri-signed installer, portable ZIP, signature, manifest, and changelog in ShellX. Verify the result and report any blockers. Preserve existing published releases and assets.
 
 ## Signed Windows packages
 
-For a signed release, build the release executable, then run `node scripts/package-windows.cjs --sign`. Set `SHELLX_SIGNING_THUMBPRINT` to the verified publisher certificate in CurrentUser/My. Set `SHELLX_SIGNTOOL` to the Windows SDK SignTool path if it is outside PATH. A failed signing or verification step aborts packaging; never retry a requested signed release as unsigned.
+The normal `update` workflow uses the Tauri updater signature. For a Windows Authenticode-signed portable package, build the release executable, then run `node scripts/package-windows.cjs --sign`. Set `SHELLX_SIGNING_THUMBPRINT` to the verified publisher certificate in CurrentUser/My. Set `SHELLX_SIGNTOOL` to the Windows SDK SignTool path if it is outside PATH. A failed signing or verification step aborts packaging; never retry a requested signed release as unsigned.

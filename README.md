@@ -2,7 +2,7 @@
 
 ShellX is a terminal for managing switches, routers and servers from Windows. Connect over SSH, Telnet or a serial console. Keep device profiles and frequently used commands together, and work on up to eight terminals side by side.
 
-**[Download ShellX for Windows](https://github.com/kaLLabuNNga/ShellX-Downloads/releases/latest)** · [All releases and release notes](https://github.com/kaLLabuNNga/ShellX-Downloads/releases)
+**[Download ShellX for Windows](https://github.com/kaLLabuNNga/ShellX/releases/latest)** · [All releases and release notes](https://github.com/kaLLabuNNga/ShellX/releases)
 
 Choose the Windows installer or extract the portable ZIP and open `ShellX.exe`. ShellX requires the Microsoft Edge WebView2 Runtime. ShellX verifies updates with the Tauri signature. Windows SmartScreen can still show a warning for downloads without a Windows publisher signature.
 
@@ -59,8 +59,18 @@ Under **Terminal customization**, adjust the font, size, line spacing, cursor, c
 
 On Windows x64 with pnpm, Rust (MSVC), and the Visual Studio C++ build tools installed, run `pnpm install --frozen-lockfile` and then `pnpm run package:win:preview`. The first installer build needs internet access to fetch the NSIS tools. The unsigned installer and portable ZIP are written to `releases/v<version>/preview/`. The installer installs ShellX for the current Windows user. For the portable build, extract the ZIP and open `ShellX.exe`.
 
+## License
+
+ShellX is licensed under the [GNU General Public License v3.0 only](LICENSE).
+
 ## Publish updates
+
+ShellX 0.9.0 through 0.9.2 use the previous update URL. Download a newer installer or portable ZIP manually from the release page above to switch to the new update feed.
 
 ShellX checks for updates at startup and under **Settings → Updates**. On a Windows installation, select **Install update…** and confirm to start the download. The portable ZIP opens the download page so you can replace your copy manually.
 
-For a release with in-app updates, build with `bundle.createUpdaterArtifacts` enabled in a Tauri release config and provide `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Use the Tauri-generated signature so it covers the installer version. Publish the exact installer and its `.sig` alongside a `latest.json` asset with the matching version, installer URL, and signature for `windows-x86_64` in the same stable release on [ShellX-Downloads](https://github.com/kaLLabuNNga/ShellX-Downloads/releases).
+On the Windows release machine, commit the intended changes and changelog on `main`, then run `pnpm run release:win`. You can preview the version with `pnpm run release:win -Plan` or select one with `pnpm run release:win -Version X.Y.Z`. The default advances the patch version when `Unreleased` has entries, and respects a higher version already set in the project.
+
+The command uses Git, the GitHub CLI, PowerShell 7, and the same Windows build tools as the preview. It can use the existing Git Credential Manager login, or a GitHub CLI login with push access to ShellX. For Tauri signing it uses the local ShellX key and Windows-protected password, or `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` when provided.
+
+The command tests the build, pushes the code and tag to ShellX, and publishes the installer, portable ZIP, `.sig`, `latest.json`, and `CHANGELOG.md` in [ShellX Releases](https://github.com/kaLLabuNNga/ShellX/releases). The release notes show the entries for that version. Local files are in `releases/v<version>/`. If GitHub upload is interrupted after tagging, rerun with the same tag checked out on `main` and the local release files present. Existing assets are verified before any missing files are uploaded.

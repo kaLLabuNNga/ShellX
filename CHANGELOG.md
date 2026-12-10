@@ -2,19 +2,28 @@
 
 ## Unreleased
 
-## [0.9.2](https://github.com/kaLLabuNNga/ShellX-Downloads/releases/tag/v0.9.2) — 2026-12-10
+### Added
+
+- Automate the Windows release workflow, including source synchronization, tests, Tauri signing, and publishing the installer, portable ZIP, signature, manifest, and changelog.
+
+### Changed
+
+- Use the public ShellX repository for source code, Windows releases, and the desktop updater.
+- License the project under GPL-3.0-only.
+
+## [0.9.2](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.2) — 2026-12-10
 
 ### Added
 
 - Show the running ShellX version in Settings → Updates, including when offline or when a newer version is available.
 
-## [0.9.1](https://github.com/kaLLabuNNga/ShellX-Downloads/releases/tag/v0.9.1) — 2026-12-10
+## [0.9.1](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.1) — 2026-12-10
 
 ### Fixed
 
 - Duplicate profiles without accessing Windows Credential Manager unless the profile uses its own SSH password. Cover profile duplication and an independent duplicated session in the app smoke test.
 
-## [0.9.0](https://github.com/kaLLabuNNga/ShellX-Downloads/releases/tag/v0.9.0) — 2026-12-10
+## [0.9.0](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.0) — 2026-12-10
 
 ### Added
 

@@ -11,9 +11,10 @@ const root = path.resolve(__dirname, '..');
 const versionFolder = path.join(root, 'releases', 'v' + version);
 const folder = process.argv.includes('--preview') ? path.join(versionFolder, 'preview') : versionFolder;
 const signed = process.argv.includes('--sign');
-const includeInstaller = process.argv.includes('--installer');
-if (includeInstaller && (!process.argv.includes('--preview') || signed)) {
-  throw new Error('Installer packaging currently supports unsigned previews only.');
+const updater = process.argv.includes('--updater');
+const includeInstaller = updater || process.argv.includes('--installer');
+if (includeInstaller && (signed || (!updater && !process.argv.includes('--preview')))) {
+  throw new Error('Use --installer for previews or --updater for a Tauri-signed release.');
 }
 const thumbprint = (process.env.SHELLX_SIGNING_THUMBPRINT || '').trim();
 if (signed && !/^[0-9a-f]{40}$/i.test(thumbprint)) {
@@ -39,11 +40,18 @@ try {
     const installerName = `ShellX-${version}-windows-x64-setup.exe`;
     fs.copyFileSync(installerSource, path.join(staging, installerName));
     files.push(installerName);
+    if (updater) {
+      fs.copyFileSync(`${installerSource}.sig`, path.join(staging, `${installerName}.sig`));
+      files.push(`${installerName}.sig`);
+    }
   }
   fs.mkdirSync(folder, { recursive: true });
+  if (updater && files.some(file => fs.existsSync(path.join(folder, file)))) {
+    throw new Error(`Release files already exist in ${folder}.`);
+  }
   for (const file of files) {
     const destination = path.join(folder, file);
-    fs.copyFileSync(path.join(staging, file), destination);
+    fs.copyFileSync(path.join(staging, file), destination, updater ? fs.constants.COPYFILE_EXCL : 0);
     console.log(destination);
   }
 } finally {
