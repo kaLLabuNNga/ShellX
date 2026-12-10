@@ -2,7 +2,7 @@
 
 Nodebox is a terminal for managing switches, routers and servers from Windows. Connect over SSH, Telnet or a serial console. Keep device profiles and frequently used commands together, and work on up to eight terminals side by side.
 
-**[Download Nodebox 0.7.1 for Windows (64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.7.1/Nodebox-0.7.1-windows-x64.zip)** · [All releases and release notes](https://github.com/kaLLabuNNga/nodebox/releases)
+**[Download Nodebox 0.7.2 for Windows (64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.7.2/Nodebox-0.7.2-windows-x64.zip)** · [All releases and release notes](https://github.com/kaLLabuNNga/nodebox/releases)
 
 Extract the ZIP and open `Nodebox.exe`. Nodebox requires the Microsoft Edge WebView2 Runtime. This release is unsigned, so Windows SmartScreen may show a warning when you first open it.
 

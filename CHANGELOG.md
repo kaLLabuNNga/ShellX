@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.7.2](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.7.2) — 2026-12-10
+
+### Added
+
+- Scroll overflowing session tabs horizontally with the mouse wheel while hovering over the tab strip.
+
 ## [0.7.1](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.7.1) — 2026-12-10
 
 ### Added

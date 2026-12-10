@@ -1416,6 +1416,17 @@ for (const [button, direction] of [[scrollTabsLeft, -1], [scrollTabsRight, 1]]) 
     updateTabScrollButtons();
   });
 }
+tabStrip.addEventListener('wheel', (event) => {
+  if (event.ctrlKey || scrollTabsLeft.hidden) return;
+  const mode = event.deltaMode;
+  const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+  if (!delta) return;
+  const scale = mode === WheelEvent.DOM_DELTA_LINE ? tabList.offsetHeight
+    : mode === WheelEvent.DOM_DELTA_PAGE ? tabList.clientWidth : 1;
+  event.preventDefault();
+  tabList.scrollLeft += delta * scale;
+  updateTabScrollButtons();
+}, { passive: false });
 tabList.addEventListener('scroll', updateTabScrollButtons, { passive: true });
 const tabStripObserver = new ResizeObserver(updateTabScrollButtons);
 tabStripObserver.observe(tabStrip);
