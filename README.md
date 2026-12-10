@@ -2,9 +2,9 @@
 
 ShellX is a terminal for managing switches, routers and servers from Windows. Connect over SSH, Telnet or a serial console. Keep device profiles and frequently used commands together, and work on up to eight terminals side by side.
 
-**[Download ShellX 0.8.0 for Windows (64-bit ZIP)](../../releases/download/v0.8.0/ShellX-0.8.0-windows-x64.zip)** · [All releases and release notes](../../releases)
+**[Download ShellX for Windows](https://github.com/kaLLabuNNga/ShellX-Downloads/releases/latest)** · [All releases and release notes](https://github.com/kaLLabuNNga/ShellX-Downloads/releases)
 
-Extract the ZIP and open `ShellX.exe`. ShellX requires the Microsoft Edge WebView2 Runtime. This release is unsigned, so Windows SmartScreen may show a warning when you first open it.
+Choose the Windows installer or extract the portable ZIP and open `ShellX.exe`. ShellX requires the Microsoft Edge WebView2 Runtime. ShellX verifies updates with the Tauri signature. Windows SmartScreen can still show a warning for downloads without a Windows publisher signature.
 
 ## Connect to a device
 
@@ -54,3 +54,13 @@ Choose a light or dark theme under **Settings → Appearance**. Use **Settings �
 Under **Terminal customization**, adjust the font, size, line spacing, cursor, colors and history length. You can also choose keyboard shortcuts and control whether selecting text copies it and right-clicking pastes it.
 
 [Report a problem or suggest a feature](../../issues)
+
+## Build a Windows preview
+
+On Windows x64 with pnpm, Rust (MSVC), and the Visual Studio C++ build tools installed, run `pnpm install --frozen-lockfile` and then `pnpm run package:win:preview`. The first installer build needs internet access to fetch the NSIS tools. The unsigned installer and portable ZIP are written to `releases/v<version>/preview/`. The installer installs ShellX for the current Windows user. For the portable build, extract the ZIP and open `ShellX.exe`.
+
+## Publish updates
+
+ShellX checks for updates at startup and under **Settings → Updates**. On a Windows installation, select **Install update…** and confirm to start the download. The portable ZIP opens the download page so you can replace your copy manually.
+
+For a release with in-app updates, build with `bundle.createUpdaterArtifacts` enabled in a Tauri release config and provide `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Use the Tauri-generated signature so it covers the installer version. Publish the exact installer and its `.sig` alongside a `latest.json` asset with the matching version, installer URL, and signature for `windows-x86_64` in the same stable release on [ShellX-Downloads](https://github.com/kaLLabuNNga/ShellX-Downloads/releases).

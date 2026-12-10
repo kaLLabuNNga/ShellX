@@ -159,6 +159,25 @@ async function test() {
       toggle.click();
       return !settings.open && !actions.hidden && document.querySelectorAll('.side-rail .rail-icon').length === 3;
     })()`), 'settings dialog, collapsible session actions and rail icons');
+    await evaluate(`document.querySelector('#openSettings').click(); document.querySelector('#settingsUpdatesTab').click();`);
+    const runningVersion = await evaluate('window.__TAURI__.app.getVersion()');
+    const versionLabel = () => evaluate(`document.querySelector('#runningVersion').checkVisibility() && document.querySelector('#runningVersion').textContent`);
+    await until(async () => await versionLabel() === `ShellX ${runningVersion}`, 'running version in Updates');
+    await until(() => evaluate(`!document.querySelector('#checkForUpdates').disabled`), 'initial update check settled');
+    await evaluate(`(() => {
+      const originalCheck = window.shellx.checkForUpdate;
+      window.shellx.checkForUpdate = async () => { throw new Error('Offline test'); };
+      document.querySelector('#checkForUpdates').click();
+      window.restoreUpdateCheck = () => { window.shellx.checkForUpdate = originalCheck; };
+    })()`);
+    await until(() => evaluate(`document.querySelector('#updateStatus').textContent.startsWith('Could not check')`), 'offline update check');
+    assert.equal(await versionLabel(), `ShellX ${runningVersion}`);
+    await evaluate(`window.shellx.checkForUpdate = async () => ({ version: '999.0.0', close: async () => {} }); document.querySelector('#checkForUpdates').click();`);
+    await until(() => evaluate(`document.querySelector('#updateAvailable').checkVisibility()`), 'available update next to the running version');
+    assert.equal(await evaluate(`document.querySelector('#updateVersion').textContent`), 'ShellX 999.0.0 is available');
+    assert.equal(await versionLabel(), `ShellX ${runningVersion}`);
+    await evaluate(`window.restoreUpdateCheck(); delete window.restoreUpdateCheck; document.querySelector('#settingsDialog').close();`);
+    console.log('Updates shows the running version offline and alongside an available update.');
     assert.ok(await evaluate(`(() => {
       document.querySelector('#openBackupExport').click();
       const dlg = document.querySelector('#backupDialog');
@@ -216,6 +235,10 @@ async function test() {
     assert.equal(await evaluate('JSON.parse(localStorage.getItem("shellx.terminal-settings")).customRules[0].text'), 'Uplink [A]');
     assert.ok(await evaluate('[".topbar","#terminalSettings","#syntaxSettings","#openConnectionOptions","#shellxTheme"].every(selector=>parseInt(getComputedStyle(document.querySelector(selector)).backgroundColor.match(/[0-9]+/)[0])>210)'));
     console.log('Light theme, shortcut recording and custom syntax editor passed.');
+    await evaluate(`(() => {
+      window.originalCopyProfilePassword = window.shellx.copyProfilePassword;
+      window.shellx.copyProfilePassword = async () => { throw new Error('Credential storage unavailable'); };
+    })()`);
     for (const [selector, first] of [['#profileList .profile-item','Connect'], ['#commandList .command-item','Run']]) {
       if (first === 'Run') await evaluate('document.querySelector("#openCommands").click()');
       const labels = await evaluate(`(() => {
@@ -227,8 +250,13 @@ async function test() {
         return items.map(b => b.textContent);
       })()`);
       assert.deepEqual(labels, [first,'Edit','Duplicate','Delete']);
-      await until(() => evaluate('document.querySelectorAll(' + JSON.stringify(selector) + ').length === 2'), 'duplicate from menu');
+      await until(async () => {
+        const result = await evaluate(`({ count: document.querySelectorAll(${JSON.stringify(selector)}).length, error: document.querySelector('#toast.visible')?.textContent })`);
+        if (result.error?.startsWith('Could not duplicate')) throw new Error(result.error);
+        return result.count === 2;
+      }, `duplicate ${first === 'Run' ? 'command' : 'profile'} from menu`);
     }
+    await evaluate('window.shellx.copyProfilePassword=window.originalCopyProfilePassword;delete window.originalCopyProfilePassword');
     console.log('Saved profile and command context menus passed.');
     assert.ok(await evaluate(`(() => {
       const field = document.querySelector('#host'), list = document.querySelector('#hostMatches');
@@ -298,6 +326,20 @@ async function test() {
         await evaluate('document.querySelector(".tab.active").dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));[...document.querySelectorAll(".manager-context-menu:popover-open button")].find(b=>b.textContent==="Save terminal output…").click();true');
         return evaluate('window.lastExport?.name.endsWith(".txt") && window.lastExport.text.includes(' + JSON.stringify(sample) + ')');
       }, 'terminal text export');
+      if (trigger === 'button') {
+        const tabCount = await evaluate('document.querySelectorAll(".tab").length');
+        await evaluate(`(() => {
+          document.querySelector('.tab.active').dispatchEvent(new MouseEvent('contextmenu', {bubbles:true,cancelable:true}));
+          [...document.querySelectorAll('.manager-context-menu:popover-open button')].find(button => button.textContent === 'Duplicate session').click();
+        })()`);
+        const duplicateId = await until(() => evaluate(`window.smokeId !== ${JSON.stringify(id)} && window.smokeId`), 'duplicate terminal connects');
+        assert.equal(await evaluate('document.querySelectorAll(".tab").length'), tabCount + 1);
+        const duplicateSample = 'Duplicate-' + randomUUID();
+        await evaluate('window.shellx.write(' + JSON.stringify(duplicateId) + ',' + JSON.stringify(duplicateSample) + ')');
+        await until(() => evaluate('window.smokeOutput.includes(' + JSON.stringify(duplicateSample) + ')'), 'duplicate terminal echo');
+        await evaluate('document.querySelector(".tab.active .tab-close").click()');
+        console.log('Duplicated Telnet session connected and echoed independently.');
+      }
       await evaluate('window.smokeOff();window.shellx.disconnect(' + JSON.stringify(id) + ')');
       console.log(protocol.toUpperCase() + ' UI login and UTF-8 round trip passed.');
     }

@@ -9,6 +9,7 @@ mod wire;
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(session::Sessions::default())
         .manage(desktop::Desktop::default())
         .manage(backup::Backups::default())
@@ -31,6 +32,7 @@ fn main() {
             desktop::secret,
             desktop::pick_key,
             desktop::save_terminal_output,
+            desktop::open_downloads,
             desktop::open_log_folder
         ])
         .run(tauri::generate_context!())

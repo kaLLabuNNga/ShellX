@@ -109,6 +109,21 @@ pub fn secret(
     }
 }
 #[tauri::command]
+pub fn open_downloads() -> Result<(), String> {
+    #[cfg(windows)]
+    let program = "explorer.exe";
+    #[cfg(target_os = "macos")]
+    let program = "open";
+    #[cfg(target_os = "linux")]
+    let program = "xdg-open";
+    std::process::Command::new(program)
+        .arg("https://github.com/kaLLabuNNga/ShellX-Downloads/releases")
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn open_log_folder(state: State<Desktop>, path: PathBuf) -> Result<(), String> {
     if !state.logs.lock().unwrap().contains(&path) {
         return Err("Unknown log.".into());

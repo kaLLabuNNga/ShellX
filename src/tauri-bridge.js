@@ -1,3 +1,6 @@
+import { getBundleType, getVersion, BundleType } from '@tauri-apps/api/app';
+import { check } from '@tauri-apps/plugin-updater';
+
 if (window.__TAURI__) {
   const { core, event, window: windows } = window.__TAURI__;
   const current = windows.getCurrentWindow();
@@ -10,6 +13,10 @@ if (window.__TAURI__) {
   const secret = (group, id, action, password) => invoke('secret', { group, id, action, password });
   const decoders = new Map();
   window.shellx = {
+    getVersion,
+    canInstallUpdates: async () => (await getBundleType()) === BundleType.Nsis,
+    checkForUpdate: () => check({ timeout: 10000 }),
+    openDownloads: () => invoke('open_downloads'),
     backupExport: (data, password) => invoke('backup_export', { data, password }),
     backupOpen: () => invoke('backup_open'),
     backupPreview: (token, password) => invoke('backup_preview', { token, password }),

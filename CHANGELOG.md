@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+## [0.9.2](https://github.com/kaLLabuNNga/ShellX-Downloads/releases/tag/v0.9.2) — 2026-12-10
+
+### Added
+
+- Show the running ShellX version in Settings → Updates, including when offline or when a newer version is available.
+
+## [0.9.1](https://github.com/kaLLabuNNga/ShellX-Downloads/releases/tag/v0.9.1) — 2026-12-10
+
+### Fixed
+
+- Duplicate profiles without accessing Windows Credential Manager unless the profile uses its own SSH password. Cover profile duplication and an independent duplicated session in the app smoke test.
+
+## [0.9.0](https://github.com/kaLLabuNNga/ShellX-Downloads/releases/tag/v0.9.0) — 2026-12-10
+
+### Added
+
+- Add a Windows x64 NSIS installer for the current user and a local preview command that packages both the installer and the portable ZIP.
+- Configure the public signing key for future Tauri updates.
+- Check ShellX-Downloads for updates at startup and from Settings. The Windows installer requires confirmation before downloading and installing an update, and the portable build links to manual downloads.
+
 ## [0.8.0](../../releases/tag/v0.8.0) — 2026-12-10
 
 ### Added

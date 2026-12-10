@@ -11,6 +11,7 @@
       <header class="topbar">
         <div class="brand"><img src="./shellx-icon.svg" alt="" width="22" height="22" />ShellX</div>
         <div class="top-actions">
+          <button id="openUpdateSettings" class="small-primary-button top-update" type="button" aria-haspopup="dialog" hidden>Update available</button>
           <button id="openSettings" class="window-control settings-button" type="button" aria-label="Settings" aria-haspopup="dialog" title="Settings">⚙</button>
           <div class="window-controls" aria-label="Window controls">
             <button id="minimizeWindow" class="window-control" type="button" title="Minimize" aria-label="Minimize">—</button>
@@ -206,6 +207,7 @@
             <button id="settingsConnectionsTab" type="button" role="tab" aria-controls="settingsConnections" aria-selected="false" tabindex="-1">Connections</button>
             <button id="settingsLoggingTab" type="button" role="tab" aria-controls="settingsLogging" aria-selected="false" tabindex="-1">Logging</button>
             <button id="settingsBackupTab" type="button" role="tab" aria-controls="settingsBackup" aria-selected="false" tabindex="-1">Import &amp; Export</button>
+            <button id="settingsUpdatesTab" type="button" role="tab" aria-controls="settingsUpdates" aria-selected="false" tabindex="-1">Updates</button>
           </nav>
           <div class="settings-panels">
             <section id="settingsAppearance" role="tabpanel" aria-labelledby="settingsAppearanceTab">
@@ -237,9 +239,24 @@
               <div class="settings-row"><span><strong>Export backup</strong><small>Save profiles, commands and login assignments.</small></span><button class="secondary-button" type="button" id="openBackupExport">Export…</button></div>
               <div class="settings-row"><span><strong>Import backup</strong><small>Preview and import a saved ShellX backup.</small></span><button class="secondary-button" type="button" id="openBackupImport">Import…</button></div>
             </section>
+            <section id="settingsUpdates" role="tabpanel" aria-labelledby="settingsUpdatesTab" hidden>
+              <h3>Updates</h3>
+              <div class="settings-row"><span><strong id="runningVersion">ShellX</strong><small id="updateStatus" role="status">Checks for updates when ShellX starts.</small></span><button class="secondary-button" type="button" id="checkForUpdates">Check for updates</button></div>
+              <div class="settings-row" id="updateAvailable" hidden><span><strong id="updateVersion"></strong><small id="updateNotes" class="update-notes" hidden></small></span><button class="small-primary-button" type="button" id="reviewUpdate">Install update…</button></div>
+            </section>
           </div>
         </div>
         <form class="settings-footer" method="dialog"><button class="small-primary-button">Done</button></form>
+      </dialog>
+
+      <dialog id="updateDialog" class="dialog-card" aria-labelledby="updateDialogTitle" aria-describedby="updateWarning">
+        <div class="dialog-heading"><h2 id="updateDialogTitle">Install ShellX update?</h2></div>
+        <p id="updateWarning">ShellX will close to install the update. Any open terminal sessions will disconnect.</p>
+        <p id="updateInstallStatus" role="status" hidden></p>
+        <form class="dialog-actions" method="dialog">
+          <button id="deferUpdate" class="secondary-button" type="submit" autofocus>Later</button>
+          <button id="confirmUpdate" class="small-primary-button" type="button">Download and install</button>
+        </form>
       </dialog>
 
       <dialog id="savedLoginsDialog" class="dialog-card saved-logins-dialog" aria-labelledby="savedLoginsTitle" closedby="any">

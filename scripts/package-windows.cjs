@@ -11,6 +11,10 @@ const root = path.resolve(__dirname, '..');
 const versionFolder = path.join(root, 'releases', 'v' + version);
 const folder = process.argv.includes('--preview') ? path.join(versionFolder, 'preview') : versionFolder;
 const signed = process.argv.includes('--sign');
+const includeInstaller = process.argv.includes('--installer');
+if (includeInstaller && (!process.argv.includes('--preview') || signed)) {
+  throw new Error('Installer packaging currently supports unsigned previews only.');
+}
 const thumbprint = (process.env.SHELLX_SIGNING_THUMBPRINT || '').trim();
 if (signed && !/^[0-9a-f]{40}$/i.test(thumbprint)) {
   throw new Error('Set SHELLX_SIGNING_THUMBPRINT to the certificate thumbprint in CurrentUser/My.');
@@ -28,8 +32,16 @@ try {
   const name = 'ShellX-' + version + '-windows-x64.zip';
   const zip = path.join(staging, name);
   execFileSync('tar.exe', ['-a', '-cf', zip, '-C', staging, 'ShellX.exe'], { windowsHide: true });
+  const files = ['ShellX.exe', name];
+  if (includeInstaller) {
+    const installer = `ShellX_${version}_x64-setup.exe`;
+    const installerSource = path.join(root, 'src-tauri/target/release/bundle/nsis', installer);
+    const installerName = `ShellX-${version}-windows-x64-setup.exe`;
+    fs.copyFileSync(installerSource, path.join(staging, installerName));
+    files.push(installerName);
+  }
   fs.mkdirSync(folder, { recursive: true });
-  for (const file of ['ShellX.exe', name]) {
+  for (const file of files) {
     const destination = path.join(folder, file);
     fs.copyFileSync(path.join(staging, file), destination);
     console.log(destination);

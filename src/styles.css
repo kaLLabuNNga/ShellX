@@ -68,6 +68,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .options-button:hover, .icon-button:hover { border-color: light-dark(#b8c6d6, #6b7d91); color: #fff; }
 .small-primary-button:hover { background: #2a76ce; }
 .top-actions { display: flex; align-items: stretch; gap: 4px; }
+.top-actions .top-update { align-self: center; min-height: 25px; }
 .window-controls { display: flex; align-self: stretch; align-items: stretch; margin-left: 2px; border-left: 1px solid light-dark(#b8c6d6, #303844); }
 .window-control { width: 30px; padding: 0; border: 0; color: light-dark(#203247, #c5cfda); background: transparent; font-size: 15px; line-height: 1; }
 .window-control:hover { background: light-dark(#d6e2ef, #2a3441); color: #fff; }
@@ -313,6 +314,9 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .key-name { max-width: 230px; overflow: hidden; color: light-dark(#4c6074, #9caabd); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .options-footnote { margin: 15px 0 0; color: light-dark(#4c6074, #778496); font-size: 10px; line-height: 1.5; }
 .dialog-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
+#updateDialog .dialog-actions { gap: 6px; }
+.update-notes { max-height: 9em; overflow-y: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
+#settingsUpdates [hidden] { display: none; }
 .hidden { display: none !important; }
 #toast { position: fixed; z-index: 30; right: 18px; bottom: 42px; max-width: min(640px, 70vw); padding: 10px 14px; border: 1px solid light-dark(#b8c6d6, #3d5c82); border-radius: 7px; color: light-dark(#203247, #e8edf5); background: light-dark(#dae7f6, #243246); box-shadow: 0 8px 28px #0006; opacity: 0; transform: translateY(6px); pointer-events: none; transition: opacity .16s, transform .16s; font-size: 12px; }
 #toast.visible { opacity: 1; transform: translateY(0); }

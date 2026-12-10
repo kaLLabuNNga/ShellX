@@ -1,6 +1,7 @@
 import './tauri-bridge.js';
 import { normalizeLocalBackup, validateBackup, mergeBackup } from './backup-data.mjs';
 import { setupBackupUI } from './backup-ui.js';
+import { setupUpdates } from './update-ui.mjs';
 import { persistBackupMetadata } from './backup-storage.mjs';
 import { showHostTrust, closeHostTrust, showAuthFields } from './ssh-prompts.js';
 import { loadSettings, setupTerminalSettings, shortcutMatches, terminalOptions } from './terminal-settings.mjs';
@@ -593,8 +594,10 @@ function createProfileItem(profile, depth = 0) {
   duplicate.setAttribute('aria-label', duplicate.title);
   duplicate.addEventListener('click', async () => {
     const copy = { ...profile, id: crypto.randomUUID(), name: `${profile.name.slice(0, 57)} (copy)` };
-    try { await window.shellx.copyProfilePassword(profile.id, copy.id); }
-    catch (error) { showToast(`Could not duplicate profile: ${error.message}`); return; }
+    if (profile.protocol === 'ssh' && profile.authType === 'password' && !profile.savedLoginId) {
+      try { await window.shellx.copyProfilePassword(profile.id, copy.id); }
+      catch (error) { showToast(`Could not duplicate profile: ${error.message}`); return; }
+    }
     profiles.push(copy);
     saveProfiles();
     renderProfiles();
@@ -2205,6 +2208,10 @@ $('openSettings').addEventListener('click', () => {
   settingsDialog.showModal();
   selectedSettingsTab.focus();
 });
+setupUpdates({ get: $, api: window.shellx, showSettings: () => {
+  settingsDialog.showModal();
+  selectSettingsTab($('settingsUpdatesTab'));
+} });
 $('closeManager').addEventListener('click', () => { managerOpen = false; updateManagerPanel(); });
 const savedLoginsDialog = $('savedLoginsDialog');
 for (const id of ['openSavedLogins', 'openSettingsLogins']) {
