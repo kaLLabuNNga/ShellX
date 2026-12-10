@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.9.3](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.3) — 2026-12-10
+
 ### Added
 
 - Automate the Windows release workflow, including source synchronization, tests, Tauri signing, and publishing the installer, portable ZIP, signature, manifest, and changelog.
