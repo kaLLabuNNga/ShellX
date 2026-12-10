@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.9.5](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.5) — 2026-12-11
+
 ### Added
 
 - Register `ShellX.exe` under Windows App Paths for the installing user so ShellX can be launched from the Run dialog. Remove the registration on uninstall when it still points to that installation.
