@@ -1,5 +1,5 @@
 [package]
-name = "nodebox-desktop"
+name = "shellx-desktop"
 version = "0.7.2"
 edition = "2021"
 publish = false

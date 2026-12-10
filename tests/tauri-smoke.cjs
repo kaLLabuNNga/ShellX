@@ -24,12 +24,12 @@ async function until(get, label) {
 }
 
 async function test() {
-  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'nodebox-smoke-'));
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'shellx-smoke-'));
   const privateKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' });
   const fingerprint = 'SHA256:' + createHash('sha256').update(utils.parseKey(privateKey).getPublicSSH()).digest('base64').replace(/=+$/, '');
   const password = randomUUID();
   const identity = utils.parseKey(utils.generateKeyPairSync('ed25519').private);
-  const agentSocket = process.platform === 'win32' ? String.raw`\\.\pipe\nodebox-test-` + randomUUID() : path.join(temp, 'agent.sock');
+  const agentSocket = process.platform === 'win32' ? String.raw`\\.\pipe\shellx-test-` + randomUUID() : path.join(temp, 'agent.sock');
   const agent = net.createServer(socket => {
     const protocol = new AgentProtocol(false);
     protocol.on('identities', req => protocol.getIdentitiesReply(req, [identity]));
@@ -89,10 +89,10 @@ async function test() {
     const telnetPort = await listen(telnet);
     const debugPort = await listen(portProbe);
     await new Promise(resolve => portProbe.close(resolve));
-    const profileDir = path.join(temp, 'nodebox');
+    const profileDir = path.join(temp, 'shellx');
     await fs.mkdir(profileDir);
-    await fs.writeFile(path.join(temp, 'nodebox', 'known-hosts.json'), JSON.stringify({['127.0.0.1:' + sshPort]: fingerprint, ['127.0.0.1:' + legacyPort]: fingerprint}));
-    child = spawn(path.resolve(process.argv[2] || path.join(__dirname, '../src-tauri/target/release/nodebox-desktop.exe')), [], {
+    await fs.writeFile(path.join(temp, 'shellx', 'known-hosts.json'), JSON.stringify({['127.0.0.1:' + sshPort]: fingerprint, ['127.0.0.1:' + legacyPort]: fingerprint}));
+    child = spawn(path.resolve(process.argv[2] || path.join(__dirname, '../src-tauri/target/release/shellx-desktop.exe')), [], {
       windowsHide: true,
       env: { ...process.env, APPDATA: temp, SSH_AUTH_SOCK: agentSocket, WEBVIEW2_USER_DATA_FOLDER: path.join(temp, 'wv'),
         WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-address=127.0.0.1 --remote-debugging-port=' + debugPort }
@@ -126,7 +126,7 @@ async function test() {
       const result = await send('Runtime.evaluate', {expression, awaitPromise:true, returnByValue:true});
       return result.result.value;
     }
-    await until(() => evaluate('Boolean(window.nodebox && document.querySelector("#openTerminalSettings")?.onclick)'), 'Nodebox UI');
+    await until(() => evaluate('Boolean(window.shellx && document.querySelector("#openTerminalSettings")?.onclick)'), 'ShellX UI');
     assert.ok(await evaluate(`(() => {
       const settings = document.querySelector('#settingsDialog');
       const panelTitle = document.querySelector('#managerTitle').textContent;
@@ -155,7 +155,7 @@ async function test() {
       const toggle = document.querySelector('#openSessionActions');
       const actions = document.querySelector('#sessionActions');
       toggle.click();
-      if (!actions.hidden || toggle.getAttribute('aria-expanded') !== 'false' || localStorage.getItem('nodebox.session-actions-expanded') !== 'false') return false;
+      if (!actions.hidden || toggle.getAttribute('aria-expanded') !== 'false' || localStorage.getItem('shellx.session-actions-expanded') !== 'false') return false;
       toggle.click();
       return !settings.open && !actions.hidden && document.querySelectorAll('.side-rail .rail-icon').length === 3;
     })()`), 'settings dialog, collapsible session actions and rail icons');
@@ -168,7 +168,7 @@ async function test() {
       document.querySelector('#backupCancel').click();
       return visible && !dlg.open;
     })()`), 'backup dialog and password mode');
-    await evaluate('localStorage.setItem("nodebox.profiles",JSON.stringify([{id:crypto.randomUUID(),name:"Test router",logMode:"always",logFolder:' + JSON.stringify(profileDir) + ',host:"127.0.0.1",protocol:"telnet",port:' + telnetPort + '}]));localStorage.setItem("nodebox.commands",JSON.stringify([{id:crypto.randomUUID(),name:"Version",command:"show version"}]));true');
+    await evaluate('localStorage.setItem("shellx.profiles",JSON.stringify([{id:crypto.randomUUID(),name:"Test router",logMode:"always",logFolder:' + JSON.stringify(profileDir) + ',host:"127.0.0.1",protocol:"telnet",port:' + telnetPort + '}]));localStorage.setItem("shellx.commands",JSON.stringify([{id:crypto.randomUUID(),name:"Version",command:"show version"}]));true');
     await evaluate('document.querySelector("#openTerminalSettings").click();true');
     assert.ok(await evaluate(`['body', '.topbar', '#terminalSettings', '#terminalSettings [name=fontSize]'].every(selector =>
       !document.querySelector(selector).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))`));
@@ -192,7 +192,7 @@ async function test() {
     })()`));
     await evaluate('window.beforeReload=true;setTimeout(()=>location.reload(),0);true');
     await until(async () => {
-      try { return await evaluate('!window.beforeReload && document.querySelector("#openTerminalSettings")?.onclick && !document.querySelector("#terminalSettings").open && !!window.nodebox'); } catch { return false; }
+      try { return await evaluate('!window.beforeReload && document.querySelector("#openTerminalSettings")?.onclick && !document.querySelector("#terminalSettings").open && !!window.shellx'); } catch { return false; }
     }, 'terminal settings reload');
     await evaluate('document.querySelector("#openTerminalSettings").click();true');
     assert.equal(await evaluate('document.querySelector(".side-rail").firstElementChild.id'), 'openCommands');
@@ -210,11 +210,11 @@ async function test() {
     assert.equal(await evaluate('document.querySelector("#terminalSettings [name=fontSize]").value'), '18');
     await evaluate('document.querySelector("#terminalSettings [data-reset]").click();document.querySelector("#terminalSettings [data-cancel]").click();true');
     console.log('Terminal settings persistence and cancellation passed.');
-    await evaluate('let theme=document.querySelector("#nodeboxTheme");theme.value="light";theme.dispatchEvent(new Event("change"));true');
+    await evaluate('let theme=document.querySelector("#shellxTheme");theme.value="light";theme.dispatchEvent(new Event("change"));true');
     assert.equal(await evaluate('getComputedStyle(document.querySelector("#app")).backgroundColor'), 'rgb(255, 255, 255)');
     await evaluate('document.querySelector("#openSyntaxSettings").click();document.querySelector("#addMatch").click();document.querySelector("#customMatches input").value="Uplink [A]";document.querySelector("#syntaxSettings form").requestSubmit();true');
-    assert.equal(await evaluate('JSON.parse(localStorage.getItem("nodebox.terminal-settings")).customRules[0].text'), 'Uplink [A]');
-    assert.ok(await evaluate('[".topbar","#terminalSettings","#syntaxSettings","#openConnectionOptions","#nodeboxTheme"].every(selector=>parseInt(getComputedStyle(document.querySelector(selector)).backgroundColor.match(/[0-9]+/)[0])>210)'));
+    assert.equal(await evaluate('JSON.parse(localStorage.getItem("shellx.terminal-settings")).customRules[0].text'), 'Uplink [A]');
+    assert.ok(await evaluate('[".topbar","#terminalSettings","#syntaxSettings","#openConnectionOptions","#shellxTheme"].every(selector=>parseInt(getComputedStyle(document.querySelector(selector)).backgroundColor.match(/[0-9]+/)[0])>210)'));
     console.log('Light theme, shortcut recording and custom syntax editor passed.');
     for (const [selector, first] of [['#profileList .profile-item','Connect'], ['#commandList .command-item','Run']]) {
       if (first === 'Run') await evaluate('document.querySelector("#openCommands").click()');
@@ -244,17 +244,17 @@ async function test() {
       return list.hidden;
     })()`));
 
-    const ports = await evaluate('window.nodebox.listSerial()');
+    const ports = await evaluate('window.shellx.listSerial()');
     assert.ok(Array.isArray(ports) && ports.every(p => typeof p.path === 'string'));
     console.log('Serial enumeration passed (' + ports.length + ' ports).');
-    await evaluate('window.nodebox.pickLogFolder=async()=>'+JSON.stringify(temp)+';document.querySelector("#browseDefaultLog").click();true');
+    await evaluate('window.shellx.pickLogFolder=async()=>'+JSON.stringify(temp)+';document.querySelector("#browseDefaultLog").click();true');
     await until(() => evaluate('document.querySelector("#defaultLogFolder").value === '+JSON.stringify(temp)), 'default log folder');
     assert.equal(await evaluate('document.querySelector("#autoLogEnabled").checked'), false);
     await evaluate('document.querySelector("#globalLogging").click();true');
     assert.equal(await evaluate('document.querySelector("#autoLogEnabled").checked'), true);
     const legacyRequest = {sessionId:randomUUID(), host:'127.0.0.1', port:legacyPort, username:'fixture', authType:'password', password};
-    assert.equal(await evaluate('window.nodebox.connect('+JSON.stringify(legacyRequest)+').then(()=>true,e=>String(e))'), true);
-    await evaluate('window.nodebox.disconnect('+JSON.stringify(legacyRequest.sessionId)+')');
+    assert.equal(await evaluate('window.shellx.connect('+JSON.stringify(legacyRequest)+').then(()=>true,e=>String(e))'), true);
+    await evaluate('window.shellx.disconnect('+JSON.stringify(legacyRequest.sessionId)+')');
     assert.equal(negotiated.at(-1), 'diffie-hellman-group14-sha1');
     for (const [protocol, port, trigger] of [['ssh', sshPort, 'enter'], ['telnet', telnetPort, 'button'], ['telnet', telnetPort, 'profile']]) {
       if (trigger === 'button') {
@@ -279,8 +279,8 @@ async function test() {
       await evaluate('document.querySelector("#findClose").click();true');
       const id = await evaluate('window.smokeId');
       assert.ok(id, 'active session ID');
-      const sample = 'Nodebox-é-' + randomUUID();
-      await evaluate('window.nodebox.write(' + JSON.stringify(id) + ',' + JSON.stringify(sample) + ')');
+      const sample = 'ShellX-é-' + randomUUID();
+      await evaluate('window.shellx.write(' + JSON.stringify(id) + ',' + JSON.stringify(sample) + ')');
       await until(() => evaluate('window.smokeOutput.includes(' + JSON.stringify(sample) + ')'), protocol + ' terminal echo');
       assert.equal(await evaluate('document.querySelector("#logging").classList.contains("recording")'), trigger !== 'button');
       if (trigger !== 'button') {
@@ -293,18 +293,18 @@ async function test() {
         await evaluate('document.querySelector("#logging").click();true');
         await until(() => evaluate('!document.querySelector("#logging").classList.contains("recording")'), 'manual stop');
       }
-      await evaluate('window.nodebox.saveTerminalOutput=async(name,text)=>{window.lastExport={name,text};return true};true');
+      await evaluate('window.shellx.saveTerminalOutput=async(name,text)=>{window.lastExport={name,text};return true};true');
       await until(async () => {
         await evaluate('document.querySelector(".tab.active").dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));[...document.querySelectorAll(".manager-context-menu:popover-open button")].find(b=>b.textContent==="Save terminal output…").click();true');
         return evaluate('window.lastExport?.name.endsWith(".txt") && window.lastExport.text.includes(' + JSON.stringify(sample) + ')');
       }, 'terminal text export');
-      await evaluate('window.smokeOff();window.nodebox.disconnect(' + JSON.stringify(id) + ')');
+      await evaluate('window.smokeOff();window.shellx.disconnect(' + JSON.stringify(id) + ')');
       console.log(protocol.toUpperCase() + ' UI login and UTF-8 round trip passed.');
     }
     await evaluate('document.querySelector("#globalLogging").click();document.querySelector("#profileList .profile-action").click();true');
     await until(() => evaluate('document.querySelector("#profileName").checkVisibility()'), 'profile editor ready for pointer input');
     const coords = await evaluate(`(() => {
-      window.nodebox.writeClipboardText = async text => { window.copiedSelection = text; };
+      window.shellx.writeClipboardText = async text => { window.copiedSelection = text; };
       const field = document.querySelector('#profileName');
       field.value = 'Selection test';
       field.scrollIntoView({block:'nearest'});
@@ -325,7 +325,7 @@ async function test() {
     console.log('Dragging a selection outside the editor copies the text and keeps the editor open.');
     assert.ok(await evaluate('["profileLogMode","profileLogFolder","browseProfileLog","resetProfileLog"].every(id => document.querySelector("#profileDialog #"+id)?.checkVisibility())'), 'Logging controls visible in the open profile editor');
     await evaluate('document.querySelector("#profileLogMode").value="never";document.querySelector("#saveProfile").click();true');
-    await until(() => evaluate('JSON.parse(localStorage.getItem("nodebox.profiles")).some(p=>p.logMode==="never")'), 'profile policy saved');
+    await until(() => evaluate('JSON.parse(localStorage.getItem("shellx.profiles")).some(p=>p.logMode==="never")'), 'profile policy saved');
     await evaluate('document.querySelector("#profileList .profile-connect").click();true');
     await until(() => evaluate('document.querySelector("#statusText").textContent.startsWith("Connected")'), 'excluded profile connected');
     assert.equal(await evaluate('document.querySelector("#logging").classList.contains("recording")'), false);
@@ -360,15 +360,15 @@ async function test() {
     await until(() => evaluate('document.querySelector("#statusText").textContent.startsWith("Connected")'), 'connection from address suggestion');
     await evaluate('(async()=>{window.localOutput="";window.localOff=await window.__TAURI__.event.listen("session-event",({payload:e})=>{if(e.type==="connected" && e.host==="Local terminal")window.localId=e.sessionId;if(e.sessionId===window.localId && e.type==="data")window.localOutput+=new TextDecoder().decode(Uint8Array.from(e.bytes));if(e.sessionId===window.localId && e.type==="closed")window.localExited=true});document.querySelector("#openLocal").click()})()');
     await until(() => evaluate('Boolean(window.localId) && window.localOutput.includes("PS ")'), 'local PowerShell prompt');
-    await evaluate('window.nodebox.resize(window.localId, 90, 30)');
-    await evaluate('window.nodebox.write(window.localId,"Write-Output (124 * 357)\\r")');
+    await evaluate('window.shellx.resize(window.localId, 90, 30)');
+    await evaluate('window.shellx.write(window.localId,"Write-Output (124 * 357)\\r")');
     await until(() => evaluate('window.localOutput.includes("44268")'), 'local PowerShell command output');
-    await evaluate('window.nodebox.write(window.localId,"exit\\r")');
+    await evaluate('window.shellx.write(window.localId,"exit\\r")');
     await until(() => evaluate('Boolean(window.localExited)'), 'local shell exit');
     await evaluate('window.localOff();true');
     console.log('Profile suggestion clearing and interactive local PowerShell start, resize, command and exit passed.');
     const interactiveId = randomUUID();
-    await evaluate('(async ({id,port,password})=>{const prompts=[];const off=await window.__TAURI__.event.listen("session-event",({payload})=>{if(payload.sessionId===id && payload.type==="auth-prompt"){prompts.push(payload.prompts[0].echo);window.nodebox.respondAuth(id,payload.challengeId,[payload.prompts[0].echo?"fixture":password]);}});try{await window.nodebox.connect({sessionId:id,host:"127.0.0.1",port,username:"",authType:"interactive"});if(JSON.stringify(prompts)!=="[true,false]")throw new Error("Unexpected authentication prompt sequence");}finally{off();await window.nodebox.disconnect(id);}})(' + JSON.stringify({id:interactiveId,port:sshPort,password}) + ')');
+    await evaluate('(async ({id,port,password})=>{const prompts=[];const off=await window.__TAURI__.event.listen("session-event",({payload})=>{if(payload.sessionId===id && payload.type==="auth-prompt"){prompts.push(payload.prompts[0].echo);window.shellx.respondAuth(id,payload.challengeId,[payload.prompts[0].echo?"fixture":password]);}});try{await window.shellx.connect({sessionId:id,host:"127.0.0.1",port,username:"",authType:"interactive"});if(JSON.stringify(prompts)!=="[true,false]")throw new Error("Unexpected authentication prompt sequence");}finally{off();await window.shellx.disconnect(id);}})(' + JSON.stringify({id:interactiveId,port:sshPort,password}) + ')');
     console.log('Interactive SSH username and hidden password prompts passed.');
     if (process.platform === 'win32') {
       // The legacy fingerprint was used above, so this ephemeral endpoint had no credential entry.
@@ -377,7 +377,7 @@ async function test() {
       await until(() => evaluate('document.querySelector("#hostTrust").open'), 'replacement decision');
       await evaluate('document.querySelector("[data-decision=replace]").click();true');
       await until(() => evaluate('!!document.querySelector(".ssh-auth")'), 'replacement persisted');
-      rememberedTestTarget = '127.0.0.1:' + sshPort + '.Nodebox SSH host';
+      rememberedTestTarget = '127.0.0.1:' + sshPort + '.ShellX SSH host';
       await evaluate('document.querySelector(".ssh-auth input").value='+JSON.stringify(otp)+';document.querySelector(".ssh-auth").requestSubmit();true');
       await until(() => evaluate('document.querySelector("#statusText").textContent.startsWith("Connected")'), 'login after replacement');
       await setTarget('mfa','agent');
@@ -389,8 +389,8 @@ async function test() {
     await evaluate(`(() => {
       const library = ['Parent', 'Child'].map((name, i) => ({id:crypto.randomUUID(), name}));
       library[1].parentId = library[0].id;
-      localStorage.setItem('nodebox.profile-folders',JSON.stringify(library));
-      localStorage.setItem('nodebox.profiles',JSON.stringify(library.map(folder => ({id:crypto.randomUUID(), name:folder.name, folderId:folder.id, protocol:'telnet', host:'127.0.0.1', port:${telnetPort}, logMode:'never'}))));
+      localStorage.setItem('shellx.profile-folders',JSON.stringify(library));
+      localStorage.setItem('shellx.profiles',JSON.stringify(library.map(folder => ({id:crypto.randomUUID(), name:folder.name, folderId:folder.id, protocol:'telnet', host:'127.0.0.1', port:${telnetPort}, logMode:'never'}))));
       window.beforeReload=true; setTimeout(()=>location.reload(),0);
     })()`);
     await until(async () => {
@@ -437,10 +437,10 @@ async function test() {
     assert.ok(await evaluate('document.querySelector("#autoReconnectEnabled").checked && !document.querySelector(".tab-state")'));
     for (const mode of ['always', 'never']) {
       await evaluate('document.querySelector("#autoReconnectEnabled").click();document.querySelector("#profileList .profile-action").click();true');
-      assert.equal(await evaluate('localStorage.getItem("nodebox.autoReconnectEnabled")'), String(mode === 'never'));
+      assert.equal(await evaluate('localStorage.getItem("shellx.autoReconnectEnabled")'), String(mode === 'never'));
       await until(() => evaluate('!document.querySelector("#profileDialog").classList.contains("hidden")'), 'profile editor');
       await evaluate('document.querySelector("#profileReconnectMode").value='+JSON.stringify(mode)+';document.querySelector("#saveProfile").click();true');
-      await until(() => evaluate('JSON.parse(localStorage.getItem("nodebox.profiles"))[0].reconnectMode') .then(value => value === mode), 'saved reconnect override');
+      await until(() => evaluate('JSON.parse(localStorage.getItem("shellx.profiles"))[0].reconnectMode') .then(value => value === mode), 'saved reconnect override');
       for (const client of telnetClients.slice(-2)) client.resetAndDestroy();
       await until(() => evaluate('document.querySelectorAll(".tab.connected").length === 0'), 'interrupted pair');
       // Tab order was reversed earlier, so the edited parent profile is last.

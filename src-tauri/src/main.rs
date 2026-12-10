@@ -34,5 +34,5 @@ fn main() {
             desktop::open_log_folder
         ])
         .run(tauri::generate_context!())
-        .expect("Could not start Nodebox");
+        .expect("Could not start ShellX");
 }

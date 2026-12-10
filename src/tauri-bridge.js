@@ -9,7 +9,7 @@ if (window.__TAURI__) {
   const connect = (protocol, request) => Promise.resolve(listening).then(() => invoke('connect', { protocol, request }));
   const secret = (group, id, action, password) => invoke('secret', { group, id, action, password });
   const decoders = new Map();
-  window.nodebox = {
+  window.shellx = {
     backupExport: (data, password) => invoke('backup_export', { data, password }),
     backupOpen: () => invoke('backup_open'),
     backupPreview: (token, password) => invoke('backup_preview', { token, password }),

@@ -18,7 +18,7 @@ use uuid::Uuid;
 use zeroize::{Zeroize, Zeroizing};
 
 // Format 1 fixes the algorithm and cost: magic | salt (16) | nonce (12) | ciphertext with tag.
-const MAGIC: &[u8] = b"NODEBOX-BACKUP\x01";
+const MAGIC: &[u8] = b"SHELLX-BACKUP\x01";
 const SALT_LEN: usize = 16;
 const NONCE_LEN: usize = 12;
 const MAX_SIZE: usize = 16 * 1024 * 1024;
@@ -65,14 +65,14 @@ type Ids = HashSet<(Group, String)>;
 
 fn credential_ids(data: &Value) -> Result<Ids> {
     let mut ids = Ids::new();
-    let obj = data.as_object().context("Expected a Nodebox backup.")?;
+    let obj = data.as_object().context("Expected a ShellX backup.")?;
     ensure!(
         obj.len() == 7
             && data["version"].as_u64() == Some(1)
             && (obj
                 .get("defaultLoginId")
                 .is_some_and(|v| v.is_null() || v.is_string())),
-        "Unsupported Nodebox backup format."
+        "Unsupported ShellX backup format."
     );
     for (name, keys) in [
         (
@@ -178,7 +178,7 @@ fn decode(bytes: &[u8], password: Option<&str>) -> Result<Document> {
         serde_json::from_slice::<Document>(&plain).context("Invalid encrypted backup contents.")?
     } else {
         Document {
-            data: serde_json::from_slice(bytes).context("Invalid Nodebox JSON backup.")?,
+            data: serde_json::from_slice(bytes).context("Invalid ShellX JSON backup.")?,
             secrets: vec![],
         }
     };
@@ -202,7 +202,7 @@ impl SystemVault {
     fn entry(group: Group, id: &str) -> Result<keyring::Entry> {
         Uuid::parse_str(id)?;
         Ok(keyring::Entry::new(
-            "Nodebox",
+            "ShellX",
             &format!("{}:{id}", group.name()),
         )?)
     }
@@ -259,18 +259,18 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
 pub async fn backup_export(data: Value, password: Option<String>) -> Result<bool, String> {
     let password = password.map(Zeroizing::new);
     let extension = if password.is_some() {
-        "nodebox-backup"
+        "shellx-backup"
     } else {
         "json"
     };
     let name = format!(
-        "Nodebox-{}.{}",
+        "ShellX-{}.{}",
         chrono::Local::now().format("%Y-%m-%d"),
         extension
     );
     let Some(file) = rfd::AsyncFileDialog::new()
-        .set_title("Export Nodebox backup")
-        .add_filter("Nodebox backup", &[extension])
+        .set_title("Export ShellX backup")
+        .add_filter("ShellX backup", &[extension])
         .set_file_name(name)
         .save_file()
         .await
@@ -365,8 +365,8 @@ impl Backups {
 #[tauri::command]
 pub async fn backup_open(state: State<'_, Backups>) -> Result<Option<Value>, String> {
     let Some(file) = rfd::AsyncFileDialog::new()
-        .set_title("Import Nodebox backup")
-        .add_filter("Nodebox backups", &["json", "nodebox-backup"])
+        .set_title("Import ShellX backup")
+        .add_filter("ShellX backups", &["json", "shellx-backup"])
         .pick_file()
         .await
     else {

@@ -9,13 +9,13 @@
 
 ## Testing
 
-- For visual-only changes, build NodeBox and briefly inspect the affected UI in both Dark and Light themes. Skip the full test suite for these changes.
+- For visual-only changes, build ShellX and briefly inspect the affected UI in both Dark and Light themes. Skip the full test suite for these changes.
 - For smaller behavior changes, run targeted checks for the affected workflow.
 - Run the full test suite before a release or when making substantial functional changes.
 
 ## Release location
 
-- Always place every local release and test build delivered to the user in a versioned subfolder of the project-root `releases` directory. In the maintainer checkout this is `C:\Users\tinok\Documents\GitHub\nodebox\releases`. Keep this location fixed across tooling and runtime changes.
+- Always place every local release and test build delivered to the user in a versioned subfolder of the project-root `releases` directory. In the maintainer checkout this is `C:\Users\tinok\Documents\GitHub\ShellX\releases`. Keep this location fixed across tooling and runtime changes.
 - Link to the executable or archive in that folder when delivering a build. Use a separate preview subfolder for unreleased changes to an already published version.
 
 ## Update command
@@ -24,4 +24,4 @@ When the user sends a message consisting only of `update` (case-insensitive), tr
 
 ## Signed Windows packages
 
-For a signed release, build the release executable, then run `node scripts/package-windows.cjs --sign`. Set `NODEBOX_SIGNING_THUMBPRINT` to the verified publisher certificate in CurrentUser/My. Set `NODEBOX_SIGNTOOL` to the Windows SDK SignTool path if it is outside PATH. A failed signing or verification step aborts packaging; never retry a requested signed release as unsigned.
+For a signed release, build the release executable, then run `node scripts/package-windows.cjs --sign`. Set `SHELLX_SIGNING_THUMBPRINT` to the verified publisher certificate in CurrentUser/My. Set `SHELLX_SIGNTOOL` to the Windows SDK SignTool path if it is outside PATH. A failed signing or verification step aborts packaging; never retry a requested signed release as unsigned.

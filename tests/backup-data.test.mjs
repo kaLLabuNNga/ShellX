@@ -77,7 +77,7 @@ test('invalid input fails before mutating the destination, including broken and 
   ]) {
     const incoming = fixture();
     change(incoming);
-    assert.throws(()=>validateBackup(incoming), /Invalid Nodebox backup/);
+    assert.throws(()=>validateBackup(incoming), /Invalid ShellX backup/);
     assert.throws(()=>mergeBackup(destination,incoming,true));
     assert.deepEqual(destination,fixture());
   }

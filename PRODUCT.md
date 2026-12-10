@@ -12,15 +12,15 @@ Network administrators and technicians who repeatedly connect to switches, route
 
 ## Product Purpose
 
-Nodebox helps operators connect to devices, run routine commands, and inspect terminal output. The primary design priority is fast repeat work across a saved device library. A successful routine visit starts with finding the right profile and ends with the operator getting the result they need in the intended session.
+ShellX helps operators connect to devices, run routine commands, and inspect terminal output. The primary design priority is fast repeat work across a saved device library. A successful routine visit starts with finding the right profile and ends with the operator getting the result they need in the intended session.
 
 ## Positioning
 
-Nodebox brings SSH, Telnet, and serial consoles together with saved device profiles, reusable logins, and a searchable command library. Operators can use the same device library for routine work in one terminal or across several sessions.
+ShellX brings SSH, Telnet, and serial consoles together with saved device profiles, reusable logins, and a searchable command library. Operators can use the same device library for routine work in one terminal or across several sessions.
 
 ## Operating Context
 
-Nodebox runs as a Tauri desktop application on Windows and uses a web interface rendered by Microsoft Edge WebView2. Operators connect using an IP address, DNS name, or serial COM port. They can also open a local PowerShell session.
+ShellX runs as a Tauri desktop application on Windows and uses a web interface rendered by Microsoft Edge WebView2. Operators connect using an IP address, DNS name, or serial COM port. They can also open a local PowerShell session.
 
 ## Capabilities and Constraints
 

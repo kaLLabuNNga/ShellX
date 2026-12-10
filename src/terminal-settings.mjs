@@ -31,7 +31,7 @@ const sections = {
 
 const fields = Object.assign({}, ...Object.values(sections));
 export const defaults = Object.fromEntries(Object.entries(fields).map(([key,[,spec]]) => [key, Array.isArray(spec) ? spec[0] : spec]));
-const storageKey = 'nodebox.terminal-settings';
+const storageKey = 'shellx.terminal-settings';
 
 export function loadSettings(storage) {
   let saved;
@@ -64,7 +64,7 @@ const lightColors = {
   foreground:'#202832', background:'#fafcfe', selectionBackground:'#c4daf4', cursor:'#243d5c',
   port:'#92208a', positive:'#08703b', warning:'#875200', error:'#ac2331', address:'#8a5300', mac:'#763097', keyword:'#135f97'
 };
-const themeKey = 'nodebox.theme';
+const themeKey = 'shellx.theme';
 function bindingFor(e) {
   if (['Control','Alt','Shift','Meta','AltGraph','Dead','Unidentified','Process'].includes(e.key) || e.isComposing) return '';
   const key = e.key === '+' ? 'Plus' : e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key;
@@ -77,7 +77,7 @@ export function shortcutMatches(event, binding) {
 export function setupTerminalSettings(current, apply) {
   const byId = id => document.getElementById(id);
   const terminal = byId('terminalSettings'), syntax = byId('syntaxSettings');
-  const theme = byId('nodeboxTheme');
+  const theme = byId('shellxTheme');
   const inputs = new Map();
   let draft;
   const persist = () => localStorage.setItem(storageKey, JSON.stringify(current));
@@ -87,9 +87,9 @@ export function setupTerminalSettings(current, apply) {
   theme.onchange = () => {
     const old = document.documentElement.dataset.theme;
     const palette = Object.fromEntries(Object.keys(lightColors).map(key => [key,current[key]]));
-    localStorage.setItem('nodebox.palette.' + old, JSON.stringify(palette));
+    localStorage.setItem('shellx.palette.' + old, JSON.stringify(palette));
     let saved;
-    try { saved = JSON.parse(localStorage.getItem('nodebox.palette.' + theme.value)); } catch {}
+    try { saved = JSON.parse(localStorage.getItem('shellx.palette.' + theme.value)); } catch {}
     for (const key of Object.keys(lightColors)) current[key] = validColor(saved?.[key]) ? saved[key] : paletteFor(theme.value)[key];
     document.documentElement.dataset.theme = theme.value;
     localStorage.setItem(themeKey,theme.value);
@@ -166,7 +166,7 @@ export function setupTerminalSettings(current, apply) {
     draft = { ...current };
     render();
     if (dialog === syntax) {
-      byId('ciscoHighlighting').checked = localStorage.getItem('nodebox.cisco-highlighting') !== 'false';
+      byId('ciscoHighlighting').checked = localStorage.getItem('shellx.cisco-highlighting') !== 'false';
       byId('customMatches').replaceChildren();
       for (const rule of current.customRules) addRow(rule);
     }
@@ -185,7 +185,7 @@ export function setupTerminalSettings(current, apply) {
       e.preventDefault();
       if (dialog === syntax) {
         draft.customRules = [...byId('customMatches').children].map(row => ({text:row.children[0].value.trim(),color:row.children[1].value}));
-        localStorage.setItem('nodebox.cisco-highlighting', String(byId('ciscoHighlighting').checked));
+        localStorage.setItem('shellx.cisco-highlighting', String(byId('ciscoHighlighting').checked));
       }
       Object.assign(current,draft); persist(); apply(); dialog.close();
     };

@@ -5,7 +5,7 @@ src-tauri/target/
 src-tauri/gen/
 node_modules/
 .pnpm-store/
-.nodebox-localappdata/
+.shellx-localappdata/
 .electron-cache/
 .builder-cache/
 work/

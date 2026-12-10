@@ -1,8 +1,8 @@
 {
-  "name": "nodebox",
+  "name": "shellx",
   "version": "0.7.2",
   "private": true,
-  "author": "Nodebox",
+  "author": "ShellX",
   "description": "A Windows-first SSH, Telnet and serial terminal client built with Tauri and Rust.",
   "scripts": {
     "build": "vite build",

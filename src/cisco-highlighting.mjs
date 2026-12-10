@@ -1,4 +1,4 @@
-// Nodebox's Cisco-oriented rules are independently defined; device colors take precedence.
+// ShellX's Cisco-oriented rules are independently defined; device colors take precedence.
 import { defaults } from './terminal-settings.mjs';
 
 const RULES = [

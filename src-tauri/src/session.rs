@@ -144,7 +144,7 @@ impl Ready {
                     Some(folder) if folder.is_absolute() => folder.clone(),
                     Some(_) => return Err(anyhow!("Log folder must be an absolute path.")),
                     None => {
-                        let folder = s.app.path().document_dir()?.join("Nodebox Logs");
+                        let folder = s.app.path().document_dir()?.join("ShellX Logs");
                         std::fs::create_dir_all(&folder)?;
                         folder
                     }
@@ -304,7 +304,7 @@ pub async fn logging(app: AppHandle, session_id: String, start: bool) -> Result<
             .unwrap_or_default()
             .as_secs();
         let name = format!(
-            "nodebox-{}-{stamp}.log",
+            "shellx-{}-{stamp}.log",
             s.host
                 .replace(|c: char| !c.is_ascii_alphanumeric() && c != '.', "_")
         );
@@ -328,7 +328,7 @@ pub async fn logging(app: AppHandle, session_id: String, start: bool) -> Result<
         let mut log = File::create(&path).map_err(|e| e.to_string())?;
         writeln!(
             log,
-            "# Nodebox session log\n# Host: {}\n# Raw terminal output follows.\n",
+            "# ShellX session log\n# Host: {}\n# Raw terminal output follows.\n",
             s.host
         )
         .map_err(|e| e.to_string())?;

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Nodebox",
+  "productName": "ShellX",
   "version": "0.7.2",
-  "identifier": "com.nodebox.terminal",
+  "identifier": "com.shellx.terminal",
   "build": {
     "frontendDist": "../dist",
     "beforeBuildCommand": "pnpm run build"
@@ -12,7 +12,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Nodebox",
+        "title": "ShellX",
         "width": 1360,
         "height": 860,
         "minWidth": 900,

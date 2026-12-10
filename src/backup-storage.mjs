@@ -14,7 +14,7 @@ function write(storage, key, value) {
 
 export function persistBackupMetadata(storage, data) {
   const changes = Object.entries(libraryKeys).map(([field, suffix]) => {
-    const key = 'nodebox.' + suffix;
+    const key = 'shellx.' + suffix;
     const value = field === 'defaultLoginId' ? data[field] : JSON.stringify(data[field]);
     return { key, value, previous: storage.getItem(key) };
   }).filter(change => change.previous !== change.value);

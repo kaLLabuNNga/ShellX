@@ -14,7 +14,7 @@ const invalidCommand = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const idPattern = /^[a-zA-Z0-9._-]{1,128}$/;
 
 function requireValue(condition, message) {
-  if (!condition) throw new Error('Invalid Nodebox backup: ' + message);
+  if (!condition) throw new Error('Invalid ShellX backup: ' + message);
 }
 
 function checkObject(value, allowed, location) {

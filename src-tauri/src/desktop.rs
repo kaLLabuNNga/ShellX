@@ -16,7 +16,7 @@ pub fn legacy_host(endpoint: &str) -> anyhow::Result<Option<String>> {
     let Some(dir) = std::env::var_os("APPDATA") else {
         return Ok(None);
     };
-    let path = PathBuf::from(dir).join("nodebox").join("known-hosts.json");
+    let path = PathBuf::from(dir).join("shellx").join("known-hosts.json");
     match std::fs::read(path) {
         Ok(data) => Ok(serde_json::from_slice::<HashMap<String, String>>(&data)?.remove(endpoint)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -42,7 +42,7 @@ pub async fn pick_key(state: State<'_, Desktop>) -> Result<Value, String> {
 }
 #[tauri::command]
 pub async fn save_terminal_output(name: String, text: String) -> Result<bool, String> {
-    let filename = if name.starts_with("Nodebox-")
+    let filename = if name.starts_with("ShellX-")
         && name.ends_with(".txt")
         && name
             .bytes()
@@ -50,7 +50,7 @@ pub async fn save_terminal_output(name: String, text: String) -> Result<bool, St
     {
         name.as_str()
     } else {
-        "Nodebox-terminal.txt"
+        "ShellX-terminal.txt"
     };
     let Some(file) = rfd::AsyncFileDialog::new()
         .set_title("Save terminal output")
@@ -90,7 +90,7 @@ pub fn secret(
         return Err("Invalid credential ID.".into());
     }
     let entry =
-        keyring::Entry::new("Nodebox", &format!("{group}:{id}")).map_err(|e| e.to_string())?;
+        keyring::Entry::new("ShellX", &format!("{group}:{id}")).map_err(|e| e.to_string())?;
     match action.as_str() {
         "get" => match entry.get_password() {
             Ok(v) => Ok(json!(v)),

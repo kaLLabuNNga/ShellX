@@ -2,23 +2,27 @@
 
 ## Unreleased
 
-## [0.7.2](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.7.2) — 2026-12-10
+### Changed
+
+- Rename the application and Windows packages to ShellX. The app now uses fresh settings, credential storage, SSH trust records, and encrypted backup identifiers. Add a preview packaging option for unreleased Windows builds.
+
+## [0.7.2](../../releases/tag/v0.7.2) — 2026-12-10
 
 ### Added
 
 - Scroll overflowing session tabs horizontally with the mouse wheel while hovering over the tab strip.
 
-## [0.7.1](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.7.1) — 2026-12-10
+## [0.7.1](../../releases/tag/v0.7.1) — 2026-12-10
 
 ### Added
 
 - Add scroll arrows on both sides of the session tabs when the row overflows and bring newly selected sessions into view.
 
-## [0.7.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.7.0) — 2026-12-10
+## [0.7.0](../../releases/tag/v0.7.0) — 2026-12-10
 
 ### Added
 
-- Document Nodebox’s primary users, workflows, and product priorities, and configure Impeccable to start new surfaces with an image mockup.
+- Document ShellX’s primary users, workflows, and product priorities, and configure Impeccable to start new surfaces with an image mockup.
 - Set up Impeccable’s Codex hooks to check UI edits and run a deeper scan at the end of a session.
 
 ### Fixed
@@ -37,7 +41,7 @@
 - Match the Manage logins button in connection options to the adjacent field height and the dialog’s secondary button style.
 - Document when to use visual checks, targeted tests, and the full test suite in the project instructions.
 
-## [0.6.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.6.0) — 2026-12-05
+## [0.6.0](../../releases/tag/v0.6.0) — 2026-12-05
 
 ### Added
 
@@ -47,13 +51,13 @@
 
 - Remove the terminal icon from session tabs.
 
-## [0.5.1](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.5.1) — 2026-12-05
+## [0.5.1](../../releases/tag/v0.5.1) — 2026-12-05
 
 ### Fixed
 
 - Preserve Send to All selections across disconnects, authentication and reconnects. Selected sessions resume receiving input after connecting again.
 
-## [0.5.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.5.0) — 2026-12-04
+## [0.5.0](../../releases/tag/v0.5.0) — 2026-12-04
 
 ### Added
 
@@ -79,7 +83,7 @@
 
 - Keep edit dialogs open when a text selection ends outside the dialog. Mouse selections in dialogs respect the copy-on-release setting and exclude password fields.
 
-## [0.4.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.4.0) — 2026-12-03
+## [0.4.0](../../releases/tag/v0.4.0) — 2026-12-03
 
 ### Added
 
@@ -96,7 +100,7 @@
 
 - Remove the retired Electron client, its build dependencies and implementation-specific tests, and the original interface mockup.
 
-## [0.3.2](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.3.2) — 2026-12-03
+## [0.3.2](../../releases/tag/v0.3.2) — 2026-12-03
 
 ### Changed
 
@@ -105,9 +109,9 @@
 
 ### Fixed
 
-- Suppress the browser context menu throughout Nodebox, including settings dialogs and empty workspace areas.
+- Suppress the browser context menu throughout ShellX, including settings dialogs and empty workspace areas.
 
-## [0.3.1](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.3.1) — 2026-12-03
+## [0.3.1](../../releases/tag/v0.3.1) — 2026-12-03
 
 ### Changed
 
@@ -117,11 +121,11 @@
 
 - Remove the sample Cisco output table from Terminal customization.
 
-## [0.3.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.3.0) — 2026-12-03
+## [0.3.0](../../releases/tag/v0.3.0) — 2026-12-03
 
 ### Added
 
-- Choose a dark or light Nodebox theme with separate terminal color palettes.
+- Choose a dark or light ShellX theme with separate terminal color palettes.
 - Configure built-in and custom literal highlighting rules in the Syntax highlighting dialog, and record terminal shortcuts directly from the keyboard.
 
 - Customize terminal fonts, spacing, colors, Cisco highlights, cursor, scrollback, keyboard shortcuts and clipboard behavior in Settings, with a Cisco CLI preview.
@@ -142,7 +146,7 @@
 
 - Retire the one-time Windows Electron importer.
 
-## [0.2.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.2.0) — 2026-12-03
+## [0.2.0](../../releases/tag/v0.2.0) — 2026-12-03
 
 ### Added
 
@@ -155,7 +159,7 @@
 
 - Build and run the Tauri application by default and package a portable Windows executable that uses the system WebView2 runtime.
 
-## [0.1.8](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.8) — 2026-12-02
+## [0.1.8](../../releases/tag/v0.1.8) — 2026-12-02
 
 ### Added
 
@@ -166,7 +170,7 @@
 
 - Document serial connections and update the Windows download link.
 
-## [0.1.7](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.7) — 2026-12-02
+## [0.1.7](../../releases/tag/v0.1.7) — 2026-12-02
 
 ### Changed
 
@@ -181,7 +185,7 @@
 - Search the active terminal's scrollback with Ctrl+F, highlighted matches, a result count and previous/next navigation.
 - Choose split layouts from visual previews, including side-by-side and stacked terminals. Select or swap sessions from the footer of each pane. Switching to another tab preserves the layout for when you return.
 
-## [0.1.6](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.6) — 2026-12-02
+## [0.1.6](../../releases/tag/v0.1.6) — 2026-12-02
 
 ### Changed
 
@@ -189,7 +193,7 @@
 - Enable Cisco syntax highlighting by default while retaining each user's saved preference.
 - Update the Windows download link for version 0.1.6.
 
-## [0.1.5](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.5) — 2026-12-02
+## [0.1.5](../../releases/tag/v0.1.5) — 2026-12-02
 
 ### Added
 
@@ -202,7 +206,7 @@
 - Store local release builds in versioned directories under `releases/` and exclude them from Git.
 - Update the Windows download link for version 0.1.5.
 
-## [0.1.4](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.4) — 2026-12-02
+## [0.1.4](../../releases/tag/v0.1.4) — 2026-12-02
 
 ### Added
 
@@ -217,17 +221,17 @@
 
 Telnet sends credentials and terminal traffic in clear text. Use SSH where possible. Saved Telnet logins are attempted once when standard prompts are detected; other prompts require manual entry.
 
-## [0.1.3](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.3) — 2026-12-02
+## [0.1.3](../../releases/tag/v0.1.3) — 2026-12-02
 
 Windows preview.
 
-- Resize the Session and Command Manager panel and retain its width after restarting Nodebox.
+- Resize the Session and Command Manager panel and retain its width after restarting ShellX.
 - Search and organize commands in folders; reorder commands and folders using drag and drop.
 - Reorder session folders and profiles using drag and drop.
 - Edit profiles and commands in dedicated dialogs.
 - Improve the manager scrollbar and scroll to the latest terminal output when Enter is pressed.
 
-## [0.1.2](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.2) — 2026-12-02
+## [0.1.2](../../releases/tag/v0.1.2) — 2026-12-02
 
 Windows preview.
 
@@ -235,11 +239,11 @@ Windows preview.
 - Disable SSH keepalive requests for compatibility with long-running operations on network devices. Lost connections may take longer to detect.
 - Continue to provide saved session profiles, session reconnect, Split View and Send to All.
 
-## [0.1.1 SSH Keepalive Test](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.1-no-keepalive-test) — 2026-12-02
+## [0.1.1 SSH Keepalive Test](../../releases/tag/v0.1.1-no-keepalive-test) — 2026-12-02
 
 Separate Windows test build for diagnosing SSH timeouts during FTP copies on Cisco switches. It disables SSH keepalive; lost connections may take longer to detect. This was not a regular release. The tag points to the 0.1.1 source, while the test binary changes the keepalive interval.
 
-## [0.1.1](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.1) — 2026-12-02
+## [0.1.1](../../releases/tag/v0.1.1) — 2026-12-02
 
 Windows preview.
 
@@ -248,6 +252,6 @@ Windows preview.
 - Send terminal input and Command Manager commands to selected sessions.
 - Add SSH keepalive and controlled reconnect on network errors. Keepalive was later disabled in 0.1.2 for device compatibility.
 
-## [0.1.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.1.0) — 2026-12-02
+## [0.1.0](../../releases/tag/v0.1.0) — 2026-12-02
 
 First Windows preview with SSH sessions, saved profiles and logins, Split View, Send to All and session logging.

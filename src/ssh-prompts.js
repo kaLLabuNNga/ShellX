@@ -12,7 +12,7 @@ function decide(decision) {
   if (!pending) return;
   const { sessionId, challengeId, report } = pending;
   closeHostTrust(sessionId);
-  window.nodebox.respondAuth(sessionId, challengeId, [decision]).catch(error => report(error.message));
+  window.shellx.respondAuth(sessionId, challengeId, [decision]).catch(error => report(error.message));
 }
 dialog.addEventListener('cancel', event => { event.preventDefault(); decide('cancel'); });
 dialog.addEventListener('click', event => {
@@ -44,7 +44,7 @@ export function showHostTrust(event, report) {
     copy.className = 'secondary-button';
     copy.textContent = 'Copy';
     copy.setAttribute('aria-label', 'Copy ' + label + ' fingerprint');
-    copy.onclick = () => window.nodebox.writeClipboardText(fingerprint).catch(error => report(error.message));
+    copy.onclick = () => window.shellx.writeClipboardText(fingerprint).catch(error => report(error.message));
     row.append(heading, code, copy);
     keys.append(row);
   }
@@ -108,7 +108,7 @@ export function showAuthFields(session, event, focus, report) {
     const answers = fields.map(field => field.value);
     fields.forEach(field => { field.value = ''; });
     form.remove();
-    window.nodebox.respondAuth(session.id, event.challengeId, answers).catch(error => report(error.message));
+    window.shellx.respondAuth(session.id, event.challengeId, answers).catch(error => report(error.message));
     session.terminal.focus();
   };
   session.pane.append(form);

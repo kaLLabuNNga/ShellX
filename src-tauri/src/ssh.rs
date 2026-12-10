@@ -33,7 +33,7 @@ impl client::Handler for Verify {
         }
         let desktop = self.app.state::<crate::desktop::Desktop>();
         let _guard = desktop.trust.lock().await;
-        let entry = keyring::Entry::new("Nodebox SSH host", &self.endpoint)?;
+        let entry = keyring::Entry::new("ShellX SSH host", &self.endpoint)?;
         let known = match entry.get_password() {
             Ok(s) => Some(s),
             Err(keyring::Error::NoEntry) => crate::desktop::legacy_host(&self.endpoint)?,

@@ -4,12 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:5173;" />
-    <title>Nodebox</title>
+    <title>ShellX</title>
   </head>
   <body>
     <div id="app">
       <header class="topbar">
-        <div class="brand">NodeBox</div>
+        <div class="brand">ShellX</div>
         <div class="top-actions">
           <button id="openSettings" class="window-control settings-button" type="button" aria-label="Settings" aria-haspopup="dialog" title="Settings">⚙</button>
           <div class="window-controls" aria-label="Window controls">
@@ -210,7 +210,7 @@
           <div class="settings-panels">
             <section id="settingsAppearance" role="tabpanel" aria-labelledby="settingsAppearanceTab">
               <h3>Appearance</h3>
-              <label class="settings-row"><strong>NodeBox theme</strong><select id="nodeboxTheme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
+              <label class="settings-row"><strong>ShellX theme</strong><select id="shellxTheme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
               <label class="settings-row"><span><strong>Show labels in left navigation</strong><small>Show vertical labels alongside the icons.</small></span><input id="showRailLabels" type="checkbox" /></label>
               <label class="settings-row"><span><strong>Show labels on session actions</strong><small>Display action names when the window is wide enough.</small></span><input id="showToolbarLabels" type="checkbox" /></label>
             </section>
@@ -228,14 +228,14 @@
               <h3>Logging</h3>
               <label class="settings-row"><span><strong>Automatically log all sessions</strong><small>Applies to new connections and reconnects unless the profile overrides it.</small></span><input id="autoLogEnabled" type="checkbox" /></label>
               <div class="settings-row">
-                <div class="settings-log-folder"><label for="defaultLogFolder"><strong>Default log folder</strong></label><input id="defaultLogFolder" readonly placeholder="Documents / Nodebox Logs" /></div>
+                <div class="settings-log-folder"><label for="defaultLogFolder"><strong>Default log folder</strong></label><input id="defaultLogFolder" readonly placeholder="Documents / ShellX Logs" /></div>
                 <button id="browseDefaultLog" type="button" class="secondary-button">Browse…</button>
               </div>
             </section>
             <section id="settingsBackup" role="tabpanel" aria-labelledby="settingsBackupTab" hidden>
               <h3>Import &amp; Export</h3>
               <div class="settings-row"><span><strong>Export backup</strong><small>Save profiles, commands and login assignments.</small></span><button class="secondary-button" type="button" id="openBackupExport">Export…</button></div>
-              <div class="settings-row"><span><strong>Import backup</strong><small>Preview and import a saved NodeBox backup.</small></span><button class="secondary-button" type="button" id="openBackupImport">Import…</button></div>
+              <div class="settings-row"><span><strong>Import backup</strong><small>Preview and import a saved ShellX backup.</small></span><button class="secondary-button" type="button" id="openBackupImport">Import…</button></div>
             </section>
           </div>
         </div>
