@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.9.4](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.4) — 2026-12-11
+
 ### Added
 
 - Include the GPL license, versioned third-party license notices, and corresponding-source information in the Windows installer and portable ZIP. Link to the matching source tag from the release notes.
