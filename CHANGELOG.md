@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- Document Nodebox’s primary users, workflows, and product priorities, and configure Impeccable to start new surfaces with an image mockup.
+- Set up Impeccable’s Codex hooks to check UI edits and run a deeper scan at the end of a session.
+
+### Fixed
+
+- Launch Impeccable’s Windows hook commands through Command Prompt so they do not depend on the session shell parsing batch syntax.
+
 ## [0.6.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.6.0) — 2026-12-05
 
 ### Added

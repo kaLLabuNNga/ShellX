@@ -1,4 +1,7 @@
 src-tauri/target/
+/.agents/skills/impeccable/scripts/bin/
+/.impeccable/config.local.json
+/.impeccable/hook.cache.json
 src-tauri/gen/
 node_modules/
 .pnpm-store/
