@@ -1,6 +1,6 @@
 // The menu uses the same actions as the row buttons, including Send to All.
-export function attachManagerMenu(row, entries) {
-  row.addEventListener('contextmenu', event => {
+export function attachManagerMenu(row, entries, trigger) {
+  function openMenu(event) {
     event.preventDefault();
     document.querySelector('.manager-context-menu')?.remove();
 
@@ -34,11 +34,14 @@ export function attachManagerMenu(row, entries) {
     });
     document.body.append(menu);
     menu.showPopover();
-    const anchor = row.getBoundingClientRect();
-    const x = event.clientX || anchor.left;
-    const y = event.clientY || anchor.bottom;
+    const anchor = (trigger || row).getBoundingClientRect();
+    const usePointer = event.type === 'contextmenu' && (event.clientX || event.clientY);
+    const x = usePointer ? event.clientX : anchor.left;
+    const y = usePointer ? event.clientY : anchor.bottom;
     menu.style.left = Math.max(0, Math.min(x, innerWidth - menu.offsetWidth)) + 'px';
     menu.style.top = Math.max(0, Math.min(y, innerHeight - menu.offsetHeight)) + 'px';
     buttons[0]?.focus();
-  });
+  }
+  row.addEventListener('contextmenu', openMenu);
+  trigger?.addEventListener('click', openMenu);
 }

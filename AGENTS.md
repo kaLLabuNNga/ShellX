@@ -7,6 +7,12 @@
 - Include relevant development, build, and documentation changes as well as user-facing changes. Avoid duplicate entries and do not claim changes were tested or released when they were not.
 - Keep previous release sections intact. When preparing a release, move the applicable unreleased entries into a section for that version and date; do not create or publish a release unless requested.
 
+## Testing
+
+- For visual-only changes, build NodeBox and briefly inspect the affected UI in both Dark and Light themes. Skip the full test suite for these changes.
+- For smaller behavior changes, run targeted checks for the affected workflow.
+- Run the full test suite before a release or when making substantial functional changes.
+
 ## Release location
 
 - Always place every local release and test build delivered to the user in a versioned subfolder of the project-root `releases` directory. In the maintainer checkout this is `C:\Users\tinok\Documents\GitHub\nodebox\releases`. Keep this location fixed across tooling and runtime changes.

@@ -2,7 +2,7 @@
 
 Nodebox is a terminal for managing switches, routers and servers from Windows. Connect over SSH, Telnet or a serial console. Keep device profiles and frequently used commands together, and work on up to eight terminals side by side.
 
-**[Download Nodebox 0.6.0 for Windows (64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.6.0/Nodebox-0.6.0-windows-x64.zip)** · [All releases and release notes](https://github.com/kaLLabuNNga/nodebox/releases)
+**[Download Nodebox 0.7.0 for Windows (64-bit ZIP)](https://github.com/kaLLabuNNga/nodebox/releases/download/v0.7.0/Nodebox-0.7.0-windows-x64.zip)** · [All releases and release notes](https://github.com/kaLLabuNNga/nodebox/releases)
 
 Extract the ZIP and open `Nodebox.exe`. Nodebox requires the Microsoft Edge WebView2 Runtime. This release is unsigned, so Windows SmartScreen may show a warning when you first open it.
 
@@ -10,22 +10,22 @@ Extract the ZIP and open `Nodebox.exe`. Nodebox requires the Microsoft Edge WebV
 
 | Connection | How to start |
 | --- | --- |
-| SSH | Choose **SSH**, enter the IP address or DNS name in the top bar and press **Enter** or click the **→** button. Choose a saved login or enter your credentials when prompted. On the first connection, verify the device fingerprint before choosing **Trust and remember**. |
-| Telnet | Choose **Telnet**, enter the address and press **Enter** or click the **→** button. Sign in at the device prompt or choose a saved login for standard username and password prompts. Telnet sends credentials and commands in plain text, so use it only on a trusted network. |
+| SSH | Choose **SSH**, enter the IP address or DNS name in the connection bar, and press **Enter** or click **Connect**. Choose a saved login under **Options**, or enter your credentials when prompted. On the first connection, verify the device fingerprint before choosing **Trust and remember**. |
+| Telnet | Choose **Telnet**, enter the address, and press **Enter** or click **Connect**. Sign in at the device prompt or choose a saved login under **Options** for standard username and password prompts. Telnet sends credentials and commands in plain text, so use it only on a trusted network. |
 | Serial | Plug in your console adapter, choose **Serial** and select its COM port. **Connection options** lets you refresh the port list and match the device settings. The defaults are 9600 baud, 8 data bits, no parity, 1 stop bit and no flow control. |
 
 If a known SSH device presents a different host key, Nodebox shows the old and new SHA-256 fingerprints. Verify the new fingerprint through a trusted channel, such as a serial console, before choosing **Replace trusted key**.
 
 For devices that require a second factor after a key, SSH agent or password login, enter the requested response in the session tab. Recognized one-time codes appear as you type. The field is cleared after submission, outside the terminal history and session log.
 
-Click the **Terminal** icon in the left navigation to open PowerShell on this PC. Drag the navigation buttons into your preferred order. Nodebox remembers their positions. Local sessions are excluded from **Send to All**.
+Choose **Local terminal** in the upper-right session toolbar to start PowerShell on this PC. Local sessions are excluded from **Send to All**. Use the chevron at the right edge to collapse or expand the toolbar. The gear in the title bar opens a separate **Settings** dialog.
 
 ## Keep devices and commands organized
 
-- **Session Manager** organizes your saved profiles. Right-click a folder and choose **Open all sessions** to open its profiles and those in its subfolders.
-- **Active Sessions** lists open sessions in its own sidebar panel. Use **+** beside a session to save it as a profile. Drag open tabs left or right to arrange them.
-- **Logins** stores reusable credentials and lets you choose a default account for new connections. Saved passwords are encrypted locally using Windows protection.
-- **Command Manager** keeps frequently used commands in searchable folders. Select a command to send it to the active terminal. Right-click a saved command or profile to edit or duplicate it.
+- **Profiles** shows the name, protocol, and address of each saved device in one row. Use **New** to add a profile or folder. Right-click a folder and choose **Open all sessions** to open its profiles and those in its subfolders.
+- **Active** lists open sessions. Use **+** beside a session to save it as a profile. Drag the vertical navigation labels or the open tabs to reorder them.
+- **Manage logins** stores reusable credentials and lets you choose a default account. Open it from **Settings → Connections** or **Options**. Saved passwords are encrypted locally using Windows protection.
+- **Commands** keeps frequently used commands in searchable folders. Select a command to send it to the active terminal. Right-click a saved command or use the **···** button beside a profile to edit or duplicate it.
 
 ## Back up or transfer your device library
 
@@ -37,7 +37,7 @@ On the destination PC, choose **Import backup…**, open the file and review the
 
 ## Work across sessions
 
-Use **Split View** to watch up to eight terminals at once. The selector at the bottom of each pane lets you choose which session it displays. To run the same command on several devices, turn on **Send to All** and use **Include in Send to All** to choose the recipients. The selection applies to both typed input and commands from the Command Manager.
+Use **Layout** to watch up to eight terminals at once. The selector at the bottom of each pane lets you choose which session it displays. To run the same command on several devices, turn on **Send to All** in the upper-right toolbar and use **Include in Send to All** to choose the recipients. The selection applies to both typed input and commands from the Command Manager. The bottom status bar shows the focused session’s connection details and the number of open sessions.
 
 Under **Settings → Connections**, toggle **Automatic reconnect** for interrupted SSH and Telnet connections. It is off by default. When enabled, Nodebox retries up to three times. Edit a saved profile and set **Automatic reconnect** to **On** or **Off** to override the global setting, or select **Use global setting** to follow it.
 
@@ -45,11 +45,11 @@ Right-click a tab to restart or duplicate its session. If a connection fails, pr
 
 ## Find and save terminal output
 
-Press **Ctrl+F** to search the terminal history. Enable **Global Logging** in the top bar or under **Settings → Logging** to record new connections and reconnects automatically. Profiles can inherit that setting, always log or never log automatically, and can use a separate folder. Each connection gets a log named after the profile or device and the local date and time. The default location is **Documents → Nodebox Logs**. Turn on **Logging** to record output as it arrives. If you already ran a command and want to keep the result, right-click the tab and choose **Save terminal output…** to export the text still in its history as a UTF-8 text file.
+Press **Ctrl+F** to search the terminal history. Enable **Global Logging** in the upper-right toolbar or under **Settings → Logging** to record new connections and reconnects automatically. Profiles can inherit that setting, always log or never log automatically, and can use a separate folder. Each connection gets a log named after the profile or device and the local date and time. The default location is **Documents → Nodebox Logs**. Choose **Start logging** in the toolbar to record output as it arrives. If you already ran a command and want to keep the result, right-click the tab and choose **Save terminal output…** to export the text still in its history as a UTF-8 text file.
 
 ## Make the terminal easier to read
 
-Choose a light or dark theme in **Settings**. Cisco syntax highlighting is enabled by default to help you spot interface names and port states in command output. Open **Syntax highlighting** to change the colors or highlight your own words.
+Choose a light or dark theme under **Settings → Appearance**. Use **Settings → Terminal** to customize fonts, colors, keyboard shortcuts, or syntax highlighting. Cisco syntax highlighting is enabled by default to help you spot interface names and port states in command output.
 
 Under **Terminal customization**, adjust the font, size, line spacing, cursor, colors and history length. You can also choose keyboard shortcuts and control whether selecting text copies it and right-clicking pastes it.
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.7.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.7.0) — 2026-12-10
+
 ### Added
 
 - Document Nodebox’s primary users, workflows, and product priorities, and configure Impeccable to start new surfaces with an image mockup.
@@ -10,6 +12,18 @@
 ### Fixed
 
 - Launch Impeccable’s Windows hook commands through Command Prompt so they do not depend on the session shell parsing batch syntax.
+- Show full saved profile addresses and give the connection protocol dropdown enough room for the Telnet label and chevron.
+
+### Changed
+
+- Redesign the workspace with a narrow vertical navigation rail with colored icons, a compact connection bar and session tabs, single-line IPv4 profiles, and active connection details in the bottom status bar. Open Settings in a separate dialog and put local PowerShell, logging, and other session actions in a collapsible upper-right toolbar.
+- Use a blue-gray dark workspace palette and matching default terminal colors. Preserve saved terminal color preferences and the light theme's white workspace background.
+- Update the workspace documentation and the Windows smoke test for the new navigation.
+- Scope Impeccable exceptions to the raw HTML typography check and the CSS rule that flags tab drag insertion markers.
+- Organize the Settings dialog into Appearance, Terminal, Connections, Logging, and Import & Export. Show one category at a time and support keyboard navigation between categories.
+- Add Manage logins to Settings → Connections and keep it available from connection options.
+- Match the Manage logins button in connection options to the adjacent field height and the dialog’s secondary button style.
+- Document when to use visual checks, targeted tests, and the full test suite in the project instructions.
 
 ## [0.6.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.6.0) — 2026-12-05
 

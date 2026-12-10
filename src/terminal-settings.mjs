@@ -5,7 +5,7 @@ const sections = {
     lineHeight: ['Line spacing', [1.05, 1, 1.15, 1.25, 1.35, 1.5]]
   },
   'Terminal colors': {
-    foreground: ['Text', '#f1f3ed'], background: ['Background', '#191d19'],
+    foreground: ['Text', '#d4dfeb'], background: ['Background', '#10161f'],
     selectionBackground: ['Selection', '#405877'], cursor: ['Cursor', '#e3e7df']
   },
   'Syntax highlighting': {

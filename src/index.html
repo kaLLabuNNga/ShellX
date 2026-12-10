@@ -9,39 +9,9 @@
   <body>
     <div id="app">
       <header class="topbar">
-        <div class="brand" aria-label="Nodebox"><span class="brand-mark" aria-hidden="true">N</span></div>
-        <div class="quick-connect">
-          <input id="host" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hostMatches" class="host-input" placeholder="IP address or DNS name" title="Press Enter to connect" aria-label="IP address or DNS name. Press Enter to connect." />
-          <div id="hostMatches" role="listbox" aria-label="Matching profiles and addresses" hidden></div>
-          <select id="serialPort" class="host-input hidden" aria-label="COM port"></select>
-          <button id="quickConnect" class="options-button" type="button" title="Connect" aria-label="Connect">→</button>
-          <select id="protocol" class="protocol-badge" aria-label="Connection protocol"><option value="ssh">SSH</option><option value="telnet">Telnet</option><option value="serial">Serial</option></select>
-          <select id="savedLoginSelect" class="saved-login-select" aria-label="Saved login"><option value="">No saved login</option></select>
-          <button id="openSavedLogins" class="manage-logins-button" type="button" title="Manage saved logins" aria-label="Manage saved logins"><span class="toolbar-icon" aria-hidden="true">♙</span><span class="toolbar-label">Logins</span></button>
-          <button id="openConnectionOptions" class="options-button" type="button" title="Connection options" aria-label="Connection options">⚙</button>
-        </div>
+        <div class="brand">NodeBox</div>
         <div class="top-actions">
-          <div class="view-controls">
-            <button id="splitView" class="split-button" type="button" aria-expanded="false" title="Split view: 1 session" aria-label="Split view: 1 session"><span class="toolbar-icon" aria-hidden="true">▦</span><span class="toolbar-label">Split View</span></button>
-            <div id="splitMenu" class="split-menu hidden" role="menu" aria-label="Split view layout">
-              <button type="button" data-split-count="1" role="menuitem">Single view</button>
-              <button type="button" data-split-count="2" role="menuitem">Side by side</button>
-              <button type="button" data-split-count="2" data-stacked="true" role="menuitem">Stacked</button>
-              <button type="button" data-split-count="3" role="menuitem">3 sessions</button>
-              <button type="button" data-split-count="4" role="menuitem">4 sessions</button>
-              <button type="button" data-split-count="5" role="menuitem">5 sessions</button>
-              <button type="button" data-split-count="6" role="menuitem">6 sessions</button>
-              <button type="button" data-split-count="7" role="menuitem">7 sessions</button>
-              <button type="button" data-split-count="8" role="menuitem">8 sessions</button>
-            </div>
-          </div>
-          <button id="sendToAll" class="send-all-button" type="button" aria-pressed="false" title="Send to All: Off" aria-label="Send to All: Off"><span class="toolbar-icon" aria-hidden="true">⇉</span><span class="toolbar-label">Send to All</span><span id="sendToAllCount" class="send-all-count hidden"></span></button>
-          <button id="closeAllSessions" class="close-all-button" type="button" title="Close all sessions" aria-label="Close all sessions" disabled><span class="toolbar-icon" aria-hidden="true">××</span><span class="toolbar-label">Close All</span></button>
-          <button id="globalLogging" class="logging-button" type="button" aria-label="Global Logging" aria-pressed="false" title="Global Logging"><span aria-hidden="true">◎</span><span class="toolbar-label">Global Logging</span></button>
-          <button id="logging" class="logging-button" type="button" title="Start logging" aria-label="Start logging" disabled>
-            <span class="record-dot" aria-hidden="true"></span>
-            <span class="toolbar-label">Logging</span>
-          </button>
+          <button id="openSettings" class="window-control settings-button" type="button" aria-label="Settings" aria-haspopup="dialog" title="Settings">⚙</button>
           <div class="window-controls" aria-label="Window controls">
             <button id="minimizeWindow" class="window-control" type="button" title="Minimize" aria-label="Minimize">—</button>
             <button id="maximizeWindow" class="window-control" type="button" title="Maximize" aria-label="Maximize">□</button>
@@ -49,35 +19,49 @@
           </div>
         </div>
       </header>
+      <div class="connection-bar">
+        <div class="quick-connect">
+          <select id="protocol" class="protocol-badge" aria-label="Connection protocol"><option value="ssh">SSH</option><option value="telnet">Telnet</option><option value="serial">Serial</option></select>
+          <input id="host" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hostMatches" class="host-input" placeholder="IP address or DNS name" title="Press Enter to connect" aria-label="IP address or DNS name. Press Enter to connect." />
+          <div id="hostMatches" role="listbox" aria-label="Matching profiles and addresses" hidden></div>
+          <select id="serialPort" class="host-input hidden" aria-label="COM port"></select>
+          <button id="quickConnect" class="options-button" type="button" title="Connect" aria-label="Connect">Connect</button>
+          <button id="openConnectionOptions" class="options-button" type="button" title="Connection options" aria-label="Connection options">Options ▾</button>
+          <span id="savedLoginSummary" class="hidden"></span>
+        </div>
+        <div id="sessionActions" class="session-actions" role="group" aria-label="Session actions">
+          <button id="openLocal" type="button" aria-label="Open local terminal" title="Open local terminal"><span class="toolbar-icon" aria-hidden="true">›_</span><span class="toolbar-label">Local terminal</span></button>
+          <button id="sendToAll" class="send-all-button" type="button" aria-pressed="false" title="Send to All: Off" aria-label="Send to All: Off"><span class="toolbar-icon" aria-hidden="true">⇉</span><span class="toolbar-label">Send to All</span><span id="sendToAllCount" class="send-all-count hidden"></span></button>
+          <button id="closeAllSessions" class="close-all-button" type="button" title="Close all sessions" aria-label="Close all sessions" disabled><span class="toolbar-icon" aria-hidden="true">××</span><span class="toolbar-label">Close All</span></button>
+          <button id="globalLogging" class="logging-button" type="button" aria-label="Global Logging" aria-pressed="false" title="Global Logging"><span aria-hidden="true">◎</span><span class="toolbar-label">Global Logging</span></button>
+          <button id="logging" class="logging-button" type="button" title="Start logging" aria-label="Start logging" disabled>
+            <span class="record-dot" aria-hidden="true"></span>
+            <span class="toolbar-label">Start logging</span>
+          </button>
+        </div>
+        <button id="openSessionActions" class="options-button session-actions-trigger" type="button" aria-controls="sessionActions" aria-expanded="true" aria-label="Collapse session actions" title="Collapse session actions"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 4 4 4-4 4"/></svg></button>
+      </div>
 
       <div id="workspace" class="workspace panel-open">
         <nav class="side-rail" aria-label="Navigation">
-          <button id="openSessions" class="rail-button active" type="button" aria-label="Session Manager" aria-pressed="true" title="Session Manager">
-            <span class="rail-icon" aria-hidden="true">▤</span>
-            <span class="rail-label">Sessions</span>
+          <button id="openSessions" class="rail-button active" type="button" aria-label="Profiles" aria-pressed="true" title="Profiles">
+            <svg class="rail-icon rail-profiles" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h4l1.5 2H14v6H2zM2 5V3h5l1.5 2H13v2"/></svg>
+            <span class="rail-label">Profiles</span>
           </button>
           <button id="openActive" class="rail-button" type="button" aria-label="Active Sessions" aria-pressed="false" title="Active Sessions">
-            <span class="rail-icon" aria-hidden="true">▣</span>
-            <span class="rail-label">Active</span>
+            <svg class="rail-icon rail-sessions" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="9" rx="1"/><path d="m5 6 2 1.5L5 9m4 0h2m-5 5h4"/></svg>
+            <span class="rail-label">Active<span id="activeCount" aria-hidden="true"></span></span>
           </button>
           <button id="openCommands" class="rail-button" type="button" aria-label="Command Manager" aria-pressed="false" title="Command Manager">
-            <span class="rail-icon" aria-hidden="true">⌘</span>
+            <svg class="rail-icon rail-commands" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2.5h10v11H3zM6 5.5h4m-4 2.5h4m-4 2.5h2"/></svg>
             <span class="rail-label">Commands</span>
-          </button>
-          <button id="openLocal" class="rail-button" type="button" aria-label="Open local terminal" title="Open local terminal">
-            <span class="rail-icon" aria-hidden="true">›_</span>
-            <span class="rail-label">Terminal</span>
-          </button>
-          <button id="openSettings" class="rail-button" type="button" aria-label="Settings" aria-pressed="false" title="Settings">
-            <span class="rail-icon" aria-hidden="true">⚙</span>
-            <span class="rail-label">Settings</span>
           </button>
         </nav>
 
-        <aside id="managerPanel" class="manager-panel" aria-label="Session Manager">
-          <div id="managerResize" class="manager-resize" role="separator" tabindex="0" aria-label="Resize manager panel" aria-orientation="vertical" aria-valuemin="200" aria-valuemax="600" title="Drag to resize manager"></div>
+        <aside id="managerPanel" class="manager-panel" aria-label="Saved profiles">
+          <div id="managerResize" class="manager-resize" role="separator" tabindex="0" aria-label="Resize manager panel" aria-orientation="vertical" aria-valuemin="192" aria-valuemax="600" title="Drag to resize manager"></div>
           <div class="manager-heading">
-            <h2 id="managerTitle">Session Manager</h2>
+            <h2 id="managerTitle">Saved profiles</h2>
             <button id="closeManager" class="icon-button" type="button" aria-label="Close manager">×</button>
           </div>
 
@@ -88,13 +72,15 @@
           <section id="sessionManager" class="manager-content">
             <div>
               <div class="profiles-heading">
-                <div class="panel-caption">SAVED PROFILES</div>
-                <div class="profile-add-actions">
-                  <button id="addFolder" class="add-profile-button" type="button"><span>＋</span> Folder</button>
-                  <button id="addProfile" class="add-profile-button" type="button"><span>＋</span> Profile</button>
-                </div>
+                <input id="profileSearch" class="profile-search" type="search" placeholder="Find a profile" aria-label="Search profiles or folders" />
+                <details id="profileNew" class="profile-new">
+                  <summary>New ▾</summary>
+                  <div class="profile-new-actions">
+                    <button id="addFolder" class="add-profile-button" type="button">Folder</button>
+                    <button id="addProfile" class="add-profile-button" type="button">Profile</button>
+                  </div>
+                </details>
               </div>
-              <input id="profileSearch" class="profile-search" type="search" placeholder="Search profiles or folders" aria-label="Search profiles or folders" />
               <div id="profileRootDrop" class="profile-root-drop" hidden>Drop here to move to top level</div>
               <div id="folderForm" class="profile-form hidden">
                 <label>Folder name<input id="folderName" maxlength="64" placeholder="e.g. Data center" /></label>
@@ -162,38 +148,26 @@
             <div id="commandEmpty" class="manager-empty">No commands yet. Add one to keep a frequently used command nearby.</div>
           </section>
 
-          <section id="settingsManager" class="manager-content hidden">
-            <p class="manager-hint">Choose how Nodebox displays its navigation and toolbar controls.</p>
-            <div class="settings-group">
-              <div class="panel-caption">APPEARANCE</div>
-              <label class="settings-toggle"><input id="showRailLabels" type="checkbox" /><span><strong>Show labels in left navigation</strong><small>Display menu names next to the symbols.</small></span></label>
-              <label class="settings-toggle"><input id="showToolbarLabels" type="checkbox" /><span><strong>Show labels in top toolbar</strong><small>Display text for Split View, Send to All, Close All and Logging.</small></span></label>
-              <label class="theme-setting">Nodebox theme<select id="nodeboxTheme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
-            </div>
-            <div class="settings-links"><button class="secondary-button" type="button" id="openTerminalSettings">Terminal customization…</button><button class="secondary-button" type="button" id="openSyntaxSettings">Syntax highlighting…</button></div>
-            <div class="settings-group">
-              <div class="panel-caption">CONNECTIONS</div>
-              <label class="settings-toggle"><input id="autoReconnectEnabled" type="checkbox" /><span><strong>Automatic reconnect</strong><small>Retry interrupted SSH and Telnet connections unless a profile overrides this setting.</small></span></label>
-            </div>
-            <div class="settings-group">
-              <div class="panel-caption">LOGGING</div>
-              <label class="settings-toggle"><input id="autoLogEnabled" type="checkbox" /><span><strong>Automatically log all sessions</strong><small>Applies to new connections and reconnects unless a profile overrides it.</small></span></label>
-              <label for="defaultLogFolder">Default log folder</label>
-              <input id="defaultLogFolder" readonly placeholder="Documents / Nodebox Logs" />
-              <button id="browseDefaultLog" type="button" class="secondary-button">Browse…</button>
-            </div>
-            <div class="settings-group">
-              <div class="panel-caption">IMPORT &amp; EXPORT</div>
-              <div class="settings-links">
-                <button class="secondary-button" type="button" id="openBackupExport">Export backup…</button>
-                <button class="secondary-button" type="button" id="openBackupImport">Import backup…</button>
-              </div>
-            </div>
-          </section>
         </aside>
 
         <main class="main-area">
-          <nav class="tabs" aria-label="Open sessions"><div id="tabList" class="tab-list"></div></nav>
+          <div class="tabs">
+            <nav id="tabList" class="tab-list" aria-label="Open sessions"></nav>
+            <div class="view-controls">
+              <button id="splitView" class="split-button" type="button" aria-expanded="false" title="Layout: 1 session" aria-label="Layout: 1 session">Layout ▾</button>
+              <div id="splitMenu" class="split-menu hidden" role="menu" aria-label="Split view layout">
+                <button type="button" data-split-count="1" role="menuitem">Single view</button>
+                <button type="button" data-split-count="2" role="menuitem">Side by side</button>
+                <button type="button" data-split-count="2" data-stacked="true" role="menuitem">Stacked</button>
+                <button type="button" data-split-count="3" role="menuitem">3 sessions</button>
+                <button type="button" data-split-count="4" role="menuitem">4 sessions</button>
+                <button type="button" data-split-count="5" role="menuitem">5 sessions</button>
+                <button type="button" data-split-count="6" role="menuitem">6 sessions</button>
+                <button type="button" data-split-count="7" role="menuitem">7 sessions</button>
+                <button type="button" data-split-count="8" role="menuitem">8 sessions</button>
+              </div>
+            </div>
+          </div>
           <div id="terminalFind" class="terminal-find hidden" role="search">
             <input id="findTerm" type="text" aria-label="Find in session" placeholder="Find in session" />
             <output id="findCount" aria-live="polite"></output>
@@ -213,11 +187,58 @@
 
       <footer class="statusbar">
         <span id="connectionState" class="state-dot"></span><span id="statusText">Ready</span>
-        <span class="status-spacer"></span><span id="encoding">UTF-8</span><span id="dimensions">— × —</span>
+        <span id="broadcastStatus" class="hidden"></span><span id="recordingStatus" class="hidden">Logging</span><span class="status-spacer"></span><span id="sessionCount"></span><span id="encoding">UTF-8</span><span id="dimensions">— × —</span>
       </footer>
 
-      <div id="savedLoginsDialog" class="dialog-backdrop hidden" role="presentation">
-        <section class="dialog-card saved-logins-dialog" role="dialog" aria-modal="true" aria-labelledby="savedLoginsTitle">
+      <dialog id="settingsDialog" class="dialog-card settings-dialog" aria-labelledby="settingsTitle">
+        <header class="settings-header">
+          <h2 id="settingsTitle">Settings</h2>
+          <form method="dialog"><button class="icon-button" aria-label="Close settings">×</button></form>
+        </header>
+        <div class="settings-workspace">
+          <nav class="settings-categories" role="tablist" aria-label="Settings categories" aria-orientation="vertical">
+            <button id="settingsAppearanceTab" type="button" role="tab" aria-controls="settingsAppearance" aria-selected="true">Appearance</button>
+            <button id="settingsTerminalTab" type="button" role="tab" aria-controls="settingsTerminal" aria-selected="false" tabindex="-1">Terminal</button>
+            <button id="settingsConnectionsTab" type="button" role="tab" aria-controls="settingsConnections" aria-selected="false" tabindex="-1">Connections</button>
+            <button id="settingsLoggingTab" type="button" role="tab" aria-controls="settingsLogging" aria-selected="false" tabindex="-1">Logging</button>
+            <button id="settingsBackupTab" type="button" role="tab" aria-controls="settingsBackup" aria-selected="false" tabindex="-1">Import &amp; Export</button>
+          </nav>
+          <div class="settings-panels">
+            <section id="settingsAppearance" role="tabpanel" aria-labelledby="settingsAppearanceTab">
+              <h3>Appearance</h3>
+              <label class="settings-row"><strong>NodeBox theme</strong><select id="nodeboxTheme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
+              <label class="settings-row"><span><strong>Show labels in left navigation</strong><small>Show vertical labels alongside the icons.</small></span><input id="showRailLabels" type="checkbox" /></label>
+              <label class="settings-row"><span><strong>Show labels on session actions</strong><small>Display action names when the window is wide enough.</small></span><input id="showToolbarLabels" type="checkbox" /></label>
+            </section>
+            <section id="settingsTerminal" role="tabpanel" aria-labelledby="settingsTerminalTab" hidden>
+              <h3>Terminal</h3>
+              <div class="settings-row"><span><strong>Terminal customization</strong><small>Font, colors and keyboard shortcuts.</small></span><button class="secondary-button" type="button" id="openTerminalSettings">Customize…</button></div>
+              <div class="settings-row"><span><strong>Syntax highlighting</strong><small>Cisco highlighting and custom matches.</small></span><button class="secondary-button" type="button" id="openSyntaxSettings">Configure…</button></div>
+            </section>
+            <section id="settingsConnections" role="tabpanel" aria-labelledby="settingsConnectionsTab" hidden>
+              <h3>Connections</h3>
+              <div class="settings-row"><span><strong>Saved logins</strong><small>Manage reusable credentials and choose a default login.</small></span><button class="secondary-button" id="openSettingsLogins" type="button" aria-haspopup="dialog">Manage logins…</button></div>
+              <label class="settings-row"><span><strong>Automatic reconnect</strong><small>Retry interrupted SSH and Telnet connections unless the profile overrides this setting.</small></span><input id="autoReconnectEnabled" type="checkbox" /></label>
+            </section>
+            <section id="settingsLogging" role="tabpanel" aria-labelledby="settingsLoggingTab" hidden>
+              <h3>Logging</h3>
+              <label class="settings-row"><span><strong>Automatically log all sessions</strong><small>Applies to new connections and reconnects unless the profile overrides it.</small></span><input id="autoLogEnabled" type="checkbox" /></label>
+              <div class="settings-row">
+                <div class="settings-log-folder"><label for="defaultLogFolder"><strong>Default log folder</strong></label><input id="defaultLogFolder" readonly placeholder="Documents / Nodebox Logs" /></div>
+                <button id="browseDefaultLog" type="button" class="secondary-button">Browse…</button>
+              </div>
+            </section>
+            <section id="settingsBackup" role="tabpanel" aria-labelledby="settingsBackupTab" hidden>
+              <h3>Import &amp; Export</h3>
+              <div class="settings-row"><span><strong>Export backup</strong><small>Save profiles, commands and login assignments.</small></span><button class="secondary-button" type="button" id="openBackupExport">Export…</button></div>
+              <div class="settings-row"><span><strong>Import backup</strong><small>Preview and import a saved NodeBox backup.</small></span><button class="secondary-button" type="button" id="openBackupImport">Import…</button></div>
+            </section>
+          </div>
+        </div>
+        <form class="settings-footer" method="dialog"><button class="small-primary-button">Done</button></form>
+      </dialog>
+
+      <dialog id="savedLoginsDialog" class="dialog-card saved-logins-dialog" aria-labelledby="savedLoginsTitle" closedby="any">
           <div class="dialog-heading"><h2 id="savedLoginsTitle">Saved Logins</h2><button id="closeSavedLogins" class="icon-button" type="button" aria-label="Close saved logins">×</button></div>
             <div class="settings-group">
               <div class="profiles-heading"><div class="panel-caption">SAVED LOGINS</div><button id="addSavedLogin" class="add-profile-button" type="button"><span>＋</span> Login</button></div>
@@ -235,11 +256,10 @@
               <div id="savedLoginList" class="profile-list"></div>
               <div id="savedLoginEmpty" class="manager-empty">No saved logins yet.</div>
             </div>
-        </section>
-      </div>
+      </dialog>
 
       <div id="connectionOptions" class="dialog-backdrop hidden" role="presentation">
-        <section class="dialog-card" role="dialog" aria-modal="true" aria-labelledby="optionsTitle">
+        <section class="dialog-card connection-options-card" role="dialog" aria-modal="true" aria-labelledby="optionsTitle">
           <div class="dialog-heading"><h2 id="optionsTitle">Connection options</h2><button id="closeConnectionOptions" class="icon-button" type="button" aria-label="Close options">×</button></div>
           <div class="options-grid">
             <div id="serialOptions" class="options-grid option-wide hidden">
@@ -249,6 +269,10 @@
               <label>Stop bits<select id="serialStop"><option>1</option><option>2</option></select></label>
               <label>Flow control<select id="serialFlow"><option value="none">None</option><option value="hardware">RTS/CTS</option><option value="software">XON/XOFF</option></select></label>
               <button id="refreshSerial" type="button" class="secondary-button">Refresh COM ports</button>
+            </div>
+            <div id="savedLoginOption" class="option-wide quick-login-options">
+              <label>Saved login<select id="savedLoginSelect" class="saved-login-select"><option value="">No saved login</option></select></label>
+              <button id="openSavedLogins" class="secondary-button" type="button" aria-haspopup="dialog">Manage logins…</button>
             </div>
             <label id="portOption" class="option-wide">Port<input id="port" type="number" min="1" max="65535" value="22" /></label>
             <label id="usernameOption" class="option-wide">SSH user name <span class="optional-label">optional</span><input id="username" placeholder="Leave blank to enter it in the terminal" /></label>

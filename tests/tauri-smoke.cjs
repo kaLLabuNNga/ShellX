@@ -128,6 +128,38 @@ async function test() {
     }
     await until(() => evaluate('Boolean(window.nodebox && document.querySelector("#openTerminalSettings")?.onclick)'), 'Nodebox UI');
     assert.ok(await evaluate(`(() => {
+      const settings = document.querySelector('#settingsDialog');
+      const panelTitle = document.querySelector('#managerTitle').textContent;
+      document.querySelector('#openSettings').click();
+      if (!settings.matches(':modal') || document.querySelector('#managerTitle').textContent !== panelTitle) return false;
+      const visiblePanel = () => [...settings.querySelectorAll('[role="tabpanel"]:not([hidden])')].map(panel => panel.id).join(',');
+      if (visiblePanel() !== 'settingsAppearance') return false;
+      const appearance = document.querySelector('#settingsAppearanceTab');
+      appearance.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true, cancelable:true}));
+      if (visiblePanel() !== 'settingsTerminal' || document.activeElement.id !== 'settingsTerminalTab') return false;
+      document.querySelector('#openTerminalSettings').click();
+      const terminal = document.querySelector('#terminalSettings');
+      if (!terminal.matches(':modal')) return false;
+      terminal.close();
+      document.querySelector('#settingsConnectionsTab').click();
+      const manageLogins = document.querySelector('#openSettingsLogins');
+      manageLogins.focus();
+      manageLogins.click();
+      const logins = document.querySelector('#savedLoginsDialog');
+      if (!logins.matches(':modal') || !settings.matches(':modal')) return false;
+      document.querySelector('#closeSavedLogins').click();
+      if (logins.open || document.activeElement !== manageLogins) return false;
+      document.querySelector('#settingsLoggingTab').click();
+      if (visiblePanel() !== 'settingsLogging' || document.querySelector('#settingsLoggingTab').getAttribute('aria-selected') !== 'true') return false;
+      settings.querySelector('button').click();
+      const toggle = document.querySelector('#openSessionActions');
+      const actions = document.querySelector('#sessionActions');
+      toggle.click();
+      if (!actions.hidden || toggle.getAttribute('aria-expanded') !== 'false' || localStorage.getItem('nodebox.session-actions-expanded') !== 'false') return false;
+      toggle.click();
+      return !settings.open && !actions.hidden && document.querySelectorAll('.side-rail .rail-icon').length === 3;
+    })()`), 'settings dialog, collapsible session actions and rail icons');
+    assert.ok(await evaluate(`(() => {
       document.querySelector('#openBackupExport').click();
       const dlg = document.querySelector('#backupDialog');
       if (!dlg.open || !document.querySelector('#backupPasswordFields').hidden) return false;
@@ -151,19 +183,30 @@ async function test() {
     await evaluate('document.querySelector("[name=findKey]").click();document.querySelector("[name=findKey]").dispatchEvent(new KeyboardEvent("keydown",{key:"k",altKey:true,shiftKey:true,bubbles:true,cancelable:true}));true');
     await evaluate('document.querySelector("#terminalSettings form").requestSubmit();true');
     assert.ok(await evaluate(`(() => {
-      const rail=document.querySelector('.side-rail'), local=document.querySelector('#openLocal'), transfer=new DataTransfer();
+      const rail=document.querySelector('.side-rail'), commands=document.querySelector('#openCommands'), transfer=new DataTransfer();
       if (![...rail.children].every(b=>b.draggable)) return false;
-      local.dispatchEvent(new DragEvent('dragstart',{dataTransfer:transfer}));
+      commands.dispatchEvent(new DragEvent('dragstart',{dataTransfer:transfer}));
       rail.firstElementChild.dispatchEvent(new DragEvent('dragover',{clientY:0,cancelable:true}));
-      local.dispatchEvent(new DragEvent('dragend'));
-      return rail.firstElementChild===local;
+      commands.dispatchEvent(new DragEvent('dragend'));
+      return rail.firstElementChild===commands;
     })()`));
     await evaluate('window.beforeReload=true;setTimeout(()=>location.reload(),0);true');
     await until(async () => {
       try { return await evaluate('!window.beforeReload && document.querySelector("#openTerminalSettings")?.onclick && !document.querySelector("#terminalSettings").open && !!window.nodebox'); } catch { return false; }
     }, 'terminal settings reload');
     await evaluate('document.querySelector("#openTerminalSettings").click();true');
-    assert.equal(await evaluate('document.querySelector(".side-rail").firstElementChild.id'), 'openLocal');
+    assert.equal(await evaluate('document.querySelector(".side-rail").firstElementChild.id'), 'openCommands');
+    assert.ok(await evaluate(`(() => {
+      const address = document.querySelector('#profileList .profile-address');
+      const original = address.textContent;
+      address.textContent = '192.168.200.233';
+      const range = document.createRange();
+      range.selectNodeContents(address);
+      const bounds = range.getBoundingClientRect();
+      const fits = range.getClientRects().length === 1 && bounds.right <= address.getBoundingClientRect().right + 1;
+      address.textContent = original;
+      return fits;
+    })()`), 'long IPv4 address fits on one line');
     assert.equal(await evaluate('document.querySelector("#terminalSettings [name=fontSize]").value'), '18');
     await evaluate('document.querySelector("#terminalSettings [data-reset]").click();document.querySelector("#terminalSettings [data-cancel]").click();true');
     console.log('Terminal settings persistence and cancellation passed.');
@@ -171,7 +214,7 @@ async function test() {
     assert.equal(await evaluate('getComputedStyle(document.querySelector("#app")).backgroundColor'), 'rgb(255, 255, 255)');
     await evaluate('document.querySelector("#openSyntaxSettings").click();document.querySelector("#addMatch").click();document.querySelector("#customMatches input").value="Uplink [A]";document.querySelector("#syntaxSettings form").requestSubmit();true');
     assert.equal(await evaluate('JSON.parse(localStorage.getItem("nodebox.terminal-settings")).customRules[0].text'), 'Uplink [A]');
-    assert.ok(await evaluate('[".topbar","#terminalSettings","#syntaxSettings",".options-button","#nodeboxTheme"].every(selector=>parseInt(getComputedStyle(document.querySelector(selector)).backgroundColor.match(/[0-9]+/)[0])>210)'));
+    assert.ok(await evaluate('[".topbar","#terminalSettings","#syntaxSettings","#openConnectionOptions","#nodeboxTheme"].every(selector=>parseInt(getComputedStyle(document.querySelector(selector)).backgroundColor.match(/[0-9]+/)[0])>210)'));
     console.log('Light theme, shortcut recording and custom syntax editor passed.');
     for (const [selector, first] of [['#profileList .profile-item','Connect'], ['#commandList .command-item','Run']]) {
       if (first === 'Run') await evaluate('document.querySelector("#openCommands").click()');
@@ -259,6 +302,7 @@ async function test() {
       console.log(protocol.toUpperCase() + ' UI login and UTF-8 round trip passed.');
     }
     await evaluate('document.querySelector("#globalLogging").click();document.querySelector("#profileList .profile-action").click();true');
+    await until(() => evaluate('document.querySelector("#profileName").checkVisibility()'), 'profile editor ready for pointer input');
     const coords = await evaluate(`(() => {
       window.nodebox.writeClipboardText = async text => { window.copiedSelection = text; };
       const field = document.querySelector('#profileName');

@@ -6,5 +6,29 @@
       "maxFindings": 5,
       "maxChars": 8000
     }
+  },
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "src/index.html"
+        ],
+        "createdAt": "2026-12-10T12:41:09.561Z",
+        "reason": "Agent: the raw HTML scan misses typography imported by the renderer. The rendered workspace uses a 20px welcome heading, 14px panel headings, and 11–12px control text."
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/styles.css"
+        ],
+        "createdAt": "2026-12-10T12:41:09.665Z",
+        "reason": "Agent: the before and after stripes are transient drag insertion markers. The side identifies where a tab will be placed and the marker disappears when dragging ends."
+      }
+    ]
   }
 }
