@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.8.0](../../releases/tag/v0.8.0) — 2026-12-10
+
+### Added
+
+- Add the new ShellX icon to the Windows executable and the top-left corner of the app title bar.
+
 ### Changed
 
 - Rename the application and Windows packages to ShellX. The app now uses fresh settings, credential storage, SSH trust records, and encrypted backup identifiers. Add a preview packaging option for unreleased Windows builds.

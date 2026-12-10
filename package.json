@@ -1,6 +1,6 @@
 {
   "name": "shellx",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "private": true,
   "author": "ShellX",
   "description": "A Windows-first SSH, Telnet and serial terminal client built with Tauri and Rust.",

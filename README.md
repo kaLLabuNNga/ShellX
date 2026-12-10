@@ -2,7 +2,7 @@
 
 ShellX is a terminal for managing switches, routers and servers from Windows. Connect over SSH, Telnet or a serial console. Keep device profiles and frequently used commands together, and work on up to eight terminals side by side.
 
-[Windows downloads and release notes](../../releases)
+**[Download ShellX 0.8.0 for Windows (64-bit ZIP)](../../releases/download/v0.8.0/ShellX-0.8.0-windows-x64.zip)** · [All releases and release notes](../../releases)
 
 Extract the ZIP and open `ShellX.exe`. ShellX requires the Microsoft Edge WebView2 Runtime. This release is unsigned, so Windows SmartScreen may show a warning when you first open it.
 

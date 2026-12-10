@@ -42,7 +42,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .topbar { display: flex; justify-content: space-between; align-items: stretch; padding: 0 6px 0 12px; background: var(--surface); border-bottom: 1px solid var(--line); -webkit-app-region: drag; }
 .topbar .top-actions { -webkit-app-region: no-drag; }
 #app { --title-height: 35px; --connect-height: 38px; --tabs-height: 34px; height: 100vh; display: grid; grid-template-rows: var(--title-height) var(--connect-height) minmax(0, 1fr) 27px; background: light-dark(#ffffff, #10161f); }
-.brand { display: flex; align-items: center; font-size: 13px; font-weight: 650; }
+.brand { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 650; }
 .connection-bar { display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .quick-connect { display: grid; grid-template-columns: 76px clamp(174px, 29vw, 320px) auto auto minmax(0, 160px); align-items: center; gap: 6px; min-width: 0; margin-right: auto; }
 #host, #serialPort { grid-column: 2; grid-row: 1; }
