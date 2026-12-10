@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- Register `ShellX.exe` under Windows App Paths for the installing user so ShellX can be launched from the Run dialog. Remove the registration on uninstall when it still points to that installation.
+
+### Changed
+
+- Brand the Windows setup with ShellX's terminal colors, logo, and command prompt artwork. Use the ShellX icon for setup and removal, and identify ShellX as the publisher. Include the Windows installer sources in preview source archives.
+
 ## [0.9.4](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.4) — 2026-12-11
 
 ### Added

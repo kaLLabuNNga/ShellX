@@ -52,6 +52,7 @@ try {
     const packaging = execFileSync('git', [
       'ls-files', '-z', '--others', '--exclude-standard', '--',
       'docs/shellx-screenshot.png', 'scripts/windows-license-files.cjs', 'scripts/third-party/',
+      'src-tauri/windows/',
     ], { cwd: root, encoding: 'utf8' });
     execFileSync('tar.exe', ['-czf', path.join(staging, previewSourceArchive), '--null', '-T', '-'], {
       cwd: root, input: tracked + packaging, windowsHide: true,

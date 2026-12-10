@@ -28,6 +28,7 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "ShellX",
     "targets": ["nsis"],
     "icon": ["icons/icon.ico"],
     "licenseFile": "../LICENSE",
@@ -38,7 +39,12 @@
     },
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "windows/installer-header.bmp",
+        "sidebarImage": "windows/installer-sidebar.bmp",
+        "installerHooks": "windows/installer-hooks.nsh"
       }
     }
   },
