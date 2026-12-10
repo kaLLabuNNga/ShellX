@@ -1395,6 +1395,31 @@ function setLoggingState(session, active, filePath = null) {
   }
 }
 
+const tabStrip = $('tabStrip');
+const tabList = $('tabList');
+const scrollTabsLeft = $('scrollTabsLeft');
+const scrollTabsRight = $('scrollTabsRight');
+
+function updateTabScrollButtons() {
+  const overflows = tabList.scrollWidth > tabStrip.clientWidth;
+  scrollTabsLeft.hidden = scrollTabsRight.hidden = !overflows;
+  scrollTabsLeft.disabled = tabList.scrollLeft <= 1;
+  scrollTabsRight.disabled = tabList.scrollLeft + tabList.clientWidth >= tabList.scrollWidth - 1;
+}
+
+for (const [button, direction] of [[scrollTabsLeft, -1], [scrollTabsRight, 1]]) {
+  button.addEventListener('click', () => {
+    tabList.scrollBy({
+      left: direction * Math.floor(tabList.clientWidth * 0.9),
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+    });
+    updateTabScrollButtons();
+  });
+}
+tabList.addEventListener('scroll', updateTabScrollButtons, { passive: true });
+const tabStripObserver = new ResizeObserver(updateTabScrollButtons);
+tabStripObserver.observe(tabStrip);
+
 function selectSession(sessionId) {
   const session = sessions.get(sessionId);
   if (!session) return;
@@ -1403,6 +1428,9 @@ function selectSession(sessionId) {
   for (const [id, item] of sessions) {
     item.tab.classList.toggle('active', id === sessionId);
   }
+  updateTabScrollButtons();
+  session.tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  updateTabScrollButtons();
   renderTerminalLayout();
   $('welcome').classList.add('hidden');
   $('logging').disabled = session.status !== 'connected';
@@ -1434,7 +1462,9 @@ function removeSession(sessionId, disconnect = true) {
   session.ciscoHighlighter.dispose();
   session.terminal.dispose();
   closeHostTrust(session.id);
+  tabStripObserver.unobserve(session.tab);
   session.tab.remove();
+  updateTabScrollButtons();
   session.pane.remove();
   sessions.delete(sessionId);
   sendTargetIds.delete(sessionId);
@@ -1512,7 +1542,8 @@ function createSessionTab({ id, host, port, username, protocol, profileName }) {
   tab.querySelector('.tab-reconnect').addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); void reconnectSession(id); }
   });
-  $('tabList').append(tab);
+  tabList.append(tab);
+  tabStripObserver.observe(tab);
 
   const pane = document.createElement('div');
   pane.className = 'terminal-pane';

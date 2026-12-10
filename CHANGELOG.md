@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.7.1](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.7.1) — 2026-12-10
+
+### Added
+
+- Add scroll arrows on both sides of the session tabs when the row overflows and bring newly selected sessions into view.
+
 ## [0.7.0](https://github.com/kaLLabuNNga/nodebox/releases/tag/v0.7.0) — 2026-12-10
 
 ### Added

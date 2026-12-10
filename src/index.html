@@ -152,7 +152,11 @@
 
         <main class="main-area">
           <div class="tabs">
-            <nav id="tabList" class="tab-list" aria-label="Open sessions"></nav>
+            <div id="tabStrip" class="tab-strip">
+              <button id="scrollTabsLeft" class="tab-scroll" type="button" aria-label="Scroll session tabs left" aria-controls="tabList" title="Scroll tabs left" hidden><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m10 4-4 4 4 4"/></svg></button>
+              <nav id="tabList" class="tab-list" aria-label="Open sessions"></nav>
+              <button id="scrollTabsRight" class="tab-scroll" type="button" aria-label="Scroll session tabs right" aria-controls="tabList" title="Scroll tabs right" hidden><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 4 4 4-4 4"/></svg></button>
+            </div>
             <div class="view-controls">
               <button id="splitView" class="split-button" type="button" aria-expanded="false" title="Layout: 1 session" aria-label="Layout: 1 session">Layout ▾</button>
               <div id="splitMenu" class="split-menu hidden" role="menu" aria-label="Split view layout">
