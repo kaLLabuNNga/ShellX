@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.9.7](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.7) — 2026-12-11
+
 ### Changed
 
 - Introduce the Remote Workspace subtitle and update the README introduction to match.
