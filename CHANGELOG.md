@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.9.6](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.6) — 2026-12-11
+
 ### Changed
 
 - Expanded the README with a direct link for feedback and ways to recommend ShellX.
