@@ -55,7 +55,10 @@ Choose a light or dark theme under **Settings â†’ Appearance**. Use **Settings â
 
 Under **Terminal customization**, adjust the font, size, line spacing, cursor, colors and history length. You can also choose keyboard shortcuts and control whether selecting text copies it and right-clicking pastes it.
 
-[Report a problem or suggest a feature](../../issues)
+## Support ShellX
+
+- **Give feedback.** [Open a GitHub issue](../../issues/new) to report a bug or suggest an improvement. For bugs, include your ShellX version and the steps to reproduce the problem. For suggestions, tell us what you were trying to do.
+- **Spread the word.** If ShellX helps you, star this repository or share [the ShellX download page](../../releases/latest) with a colleague.
 
 ## Build a Windows preview
 
