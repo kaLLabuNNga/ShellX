@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Make the maintainer's `update` command commit and push documentation-only changes without creating a Windows release.
+
 ## [0.9.6](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.6) — 2026-12-11
 
 ### Changed

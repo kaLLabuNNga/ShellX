@@ -20,7 +20,10 @@
 
 ## Update command
 
-When the user sends a message consisting only of `update` (case-insensitive), review and commit the intended changes on `main`, preserving unrelated work, then run `pnpm run release:win`. Use `pnpm run release:win -Plan` to preview the version or `pnpm run release:win -Version X.Y.Z` when a particular version is intended. The script runs the release checks, pushes the source and version tag, and publishes the Tauri-signed installer, portable ZIP, signature, manifest, and changelog in ShellX. Verify the result and report any blockers. Preserve existing published releases and assets.
+When the user sends a message consisting only of `update` (case-insensitive), review and commit the intended changes on `main`, preserving unrelated work.
+
+- If all intended changes are documentation-only, push `main` to `origin` and verify the push. Skip `pnpm run release:win`, version bumps, release tags, and publication.
+- Otherwise, run `pnpm run release:win`. Use `pnpm run release:win -Plan` to preview the version or `pnpm run release:win -Version X.Y.Z` when a particular version is intended. The script runs the release checks, pushes the source and version tag, and publishes the Tauri-signed installer, portable ZIP, signature, manifest, and changelog in ShellX. Verify the result and report any blockers. Preserve existing published releases and assets.
 
 ## Signed Windows packages
 
