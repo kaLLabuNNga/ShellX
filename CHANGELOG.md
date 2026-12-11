@@ -5,6 +5,7 @@
 ### Changed
 
 - Expanded the README with a direct link for feedback and ways to recommend ShellX.
+- Moved Windows preview build and release instructions to the developer documentation and kept user update instructions in the README.
 
 ## [0.9.5](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.5) — 2026-12-11
 
