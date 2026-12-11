@@ -1,6 +1,8 @@
 # ShellX
 
-ShellX is a terminal for managing switches, routers and servers from Windows. Connect over SSH, Telnet or a serial console. Keep device profiles and frequently used commands together, and work on up to eight terminals side by side.
+**Remote Workspace**
+
+Manage switches, routers and servers from one Windows workspace. Connect over SSH, Telnet or a serial console. Keep device profiles and frequently used commands together, and work on up to eight terminals side by side.
 
 **[Download ShellX for Windows](https://github.com/kaLLabuNNga/ShellX/releases/latest)** · [All releases and release notes](https://github.com/kaLLabuNNga/ShellX/releases)
 
