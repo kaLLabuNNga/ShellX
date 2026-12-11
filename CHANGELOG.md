@@ -5,6 +5,7 @@
 ### Changed
 
 - Introduce the Remote Workspace subtitle and update the README introduction to match.
+- Show Send to All recipients in a checklist next to the toolbar switch and mark receiving tabs in amber while broadcasting.
 - Make the maintainer's `update` command commit and push documentation-only changes without creating a Windows release.
 
 ## [0.9.6](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.6) — 2026-12-11

@@ -1348,25 +1348,79 @@ function setSplitSessionCount(count) {
 
 function updateSendToAllButton() {
   const button = $('sendToAll');
+  const targets = selectedConnectedSessions();
+  const targetIds = new Set(targets.map(session => session.id));
+  for (const session of sessions.values()) {
+    const marked = sendToAll && targetIds.has(session.id);
+    session.tab.classList.toggle('send-target-tab', marked);
+    session.tab.querySelector('.tab-send-target').hidden = !marked;
+  }
   for (const target of document.querySelectorAll('.send-target-checkbox')) {
     const session = sessions.get(target.dataset.sessionId);
     target.disabled = session?.status !== 'connected' || Boolean(session.authPrompt);
     target.checked = sendTargetIds.has(target.dataset.sessionId);
   }
-  const count = selectedConnectedSessions().length;
+  const count = targets.length;
   const label = sendToAll ? `Send to All: On · ${count} selected` : 'Send to All: Off';
   button.classList.toggle('active', sendToAll);
   button.setAttribute('aria-pressed', String(sendToAll));
   button.setAttribute('aria-label', label);
   button.title = label;
+  $('sendToAllLabel').textContent = sendToAll ? 'Send to All: On' : 'Send to All';
+  $('sendToAllTargets').hidden = !sendToAll;
+  $('sendToAllTargets').setAttribute('aria-label', `Send to All targets (${count})`);
   $('sendToAllCount').textContent = String(count);
-  $('sendToAllCount').classList.toggle('hidden', !sendToAll);
+  $('sendToAllTargetLabel').textContent = count === 1 ? 'target' : 'targets';
   $('broadcastStatus').textContent = label;
   $('broadcastStatus').classList.toggle('hidden', !sendToAll);
+  if (!$('sendTargetPanel').hidden) renderSendTargets(count);
+  updateTabScrollButtons();
+}
+
+function canReceiveSendToAll(session) {
+  return session.protocol !== 'local' && session.status === 'connected' && !session.authPrompt;
 }
 
 function selectedConnectedSessions() {
-  return [...sessions.values()].filter((session) => session.protocol !== 'local' && sendTargetIds.has(session.id) && session.status === 'connected' && !session.authPrompt);
+  return [...sessions.values()].filter(session => canReceiveSendToAll(session) && sendTargetIds.has(session.id));
+}
+
+function renderSendTargets(count) {
+  const list = $('sendTargetList');
+  const rows = new Map([...list.children].map(row => [row.dataset.sessionId, row]));
+  for (const session of sessions.values()) {
+    let row = rows.get(session.id);
+    if (!row) {
+      row = document.createElement('label');
+      row.dataset.sessionId = session.id;
+      row.innerHTML = '<input type="checkbox"><span class="send-target-name"></span><span class="send-target-status"></span>';
+      row.querySelector('input').addEventListener('change', event => {
+        if (event.target.checked) sendTargetIds.add(session.id);
+        else sendTargetIds.delete(session.id);
+        updateSendToAllButton();
+      });
+      list.append(row);
+    }
+    rows.delete(session.id);
+    const available = canReceiveSendToAll(session);
+    const checkbox = row.querySelector('input');
+    checkbox.checked = sendTargetIds.has(session.id);
+    checkbox.disabled = !available;
+    row.querySelector('.send-target-name').textContent = session.profileName || session.host;
+    row.querySelector('.send-target-status').textContent = session.protocol === 'local' ? 'Local terminal'
+      : session.authPrompt || session.status === 'authenticating' ? 'Signing in'
+      : session.status === 'connecting' ? 'Connecting'
+      : available ? '' : 'Disconnected';
+  }
+  for (const row of rows.values()) row.remove();
+  const summary = count ? `Input goes to ${count} session${count === 1 ? '' : 's'}` : 'No connected targets';
+  if ($('sendTargetSummary').textContent !== summary) $('sendTargetSummary').textContent = summary;
+}
+
+function showSendTargetPanel(open) {
+  $('sendTargetPanel').hidden = !open;
+  $('sendToAllTargets').setAttribute('aria-expanded', String(open));
+  if (open) renderSendTargets(selectedConnectedSessions().length);
 }
 
 function sendToSelectedSessions(data) {
@@ -1538,7 +1592,7 @@ function createSessionTab({ id, host, port, username, protocol, profileName }) {
       ['Close session', () => removeSession(id)]
     ];
   });
-  tab.innerHTML = `<span class="tab-label"></span><span class="tab-reconnect hidden" role="button" tabindex="0" title="Reconnect session" aria-label="Reconnect session">↻</span><span class="tab-close" aria-label="Close session">×</span>`;
+  tab.innerHTML = `<span class="tab-send-target" title="Send to All target" hidden><span class="sr-only">Send to All target: </span><svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M5.2 4.8a4.5 4.5 0 0 0 0 6.4m5.6-6.4a4.5 4.5 0 0 1 0 6.4M3.3 2.9a7.1 7.1 0 0 0 0 10.2m9.4-10.2a7.1 7.1 0 0 1 0 10.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/></svg></span><span class="tab-label"></span><span class="tab-reconnect hidden" role="button" tabindex="0" title="Reconnect session" aria-label="Reconnect session">↻</span><span class="tab-close" aria-label="Close session">×</span>`;
   tab.querySelector('.tab-label').textContent = profileName || host;
   tab.title = profileName ? profileName + ' · ' + host : host;
   tab.addEventListener('click', (event) => {
@@ -2088,8 +2142,24 @@ $('closeWindow').addEventListener('click', () => {
   window.shellx.closeWindow().catch((error) => showToast(`Could not close the window: ${error.message}`));
 });
 
+$('sendToAllTargets').addEventListener('click', () => showSendTargetPanel($('sendTargetPanel').hidden));
+const sendAllControl = $('sendToAll').parentElement;
+document.addEventListener('pointerdown', event => {
+  if (!sendAllControl.contains(event.target)) showSendTargetPanel(false);
+});
+sendAllControl.addEventListener('focusout', event => {
+  if (event.relatedTarget && !sendAllControl.contains(event.relatedTarget)) showSendTargetPanel(false);
+});
+sendAllControl.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || $('sendTargetPanel').hidden) return;
+  event.preventDefault();
+  event.stopPropagation();
+  showSendTargetPanel(false);
+  $('sendToAllTargets').focus();
+});
 $('sendToAll').addEventListener('click', () => {
   if (sendToAll) {
+    showSendTargetPanel(false);
     sendToAll = false;
     sendTargetIds.clear();
     renderTerminalLayout();
@@ -2099,7 +2169,7 @@ $('sendToAll').addEventListener('click', () => {
     showToast('Send to All is off.');
     return;
   }
-  const targets = [...sessions.values()].filter((session) => session.protocol !== 'local' && session.status === 'connected' && !session.authPrompt);
+  const targets = [...sessions.values()].filter(canReceiveSendToAll);
   if (!targets.length) { showToast('Connect to a device before enabling Send to All.'); return; }
   sendTargetIds.clear();
   for (const session of targets) sendTargetIds.add(session.id);

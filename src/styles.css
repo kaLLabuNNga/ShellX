@@ -80,9 +80,6 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .logging-button[aria-pressed="true"], .logging-button.recording { border-color: light-dark(#b8c6d6, #874a48); color: light-dark(#92352a, #ffaaa1); background: light-dark(#fae1dc, #3a2425); }
 .send-all-button { font-size: 17px; font-weight: 700; }
 .send-all-button:hover { border-color: light-dark(#b8c6d6, #6b7d91); color: light-dark(#203247, #e7eff8); }
-.send-all-button.active { border-color: light-dark(#b8c6d6, #408f72); color: light-dark(#116342, #b7f4d5); background: light-dark(#dbefe4, #18352c); box-shadow: inset 0 0 0 1px #44c59133; }
-.send-all-button.active { width: auto; min-width: 30px; gap: 4px; padding: 0 6px; }
-.send-all-count { font-size: 10px; line-height: 1; }
 .close-all-button { color: light-dark(#203247, #d3a6a3); font-size: 11px; font-weight: 700; letter-spacing: -2px; }
 .close-all-button .toolbar-icon { letter-spacing: -2px; }
 .close-all-button:not(:disabled):hover { border-color: light-dark(#b8c6d6, #a95b58); color: light-dark(#203247, #ffd2ce); background: light-dark(#fae1dc, #382426); }
@@ -258,6 +255,34 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .session-actions button, .session-actions-trigger { display: flex; align-items: center; justify-content: center; gap: 5px; width: auto; min-width: 28px; height: 28px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; color: inherit; background: transparent; font-size: 12px; font-weight: 400; letter-spacing: normal; }
 .session-actions button:hover:not(:disabled), .session-actions button:focus-visible { background: var(--surface-raised); }
 .session-actions button[aria-pressed="true"], .session-actions button.recording { background: var(--surface-raised); border-color: var(--accent); color: var(--accent); }
+.send-all-control { position: relative; display: flex; align-items: center; }
+.session-actions #sendToAll.active, .session-actions #sendToAllTargets {
+  border-color: light-dark(#a36a13, #f3bb59);
+  color: light-dark(#754600, #ffd285);
+  background: light-dark(#fff5dc, #302614);
+}
+.session-actions #sendToAll.active { border-radius: 4px 0 0 4px; }
+.session-actions #sendToAllTargets { margin-left: -1px; border-radius: 0 4px 4px 0; font-variant-numeric: tabular-nums; }
+.session-actions #sendToAllTargets[hidden], .tab-send-target[hidden] { display: none; }
+.session-actions #sendToAllTargets:hover, .session-actions #sendToAllTargets[aria-expanded="true"],
+.session-actions #sendToAll.active:hover { background: light-dark(#ffebba, #473619); }
+.send-target-panel {
+  position: absolute; z-index: 20; top: calc(100% + 6px); right: 0;
+  width: 280px; padding: 10px; border: 1px solid var(--line); border-radius: 7px;
+  color: inherit; background: var(--surface-raised); box-shadow: 0 8px 20px #0004;
+}
+.send-target-panel h2 { margin: 0; padding: 2px 4px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
+#sendTargetList { max-height: min(45vh, 280px); overflow: auto; padding: 4px 0; }
+#sendTargetList label { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 2px 4px; border-radius: 4px; font-size: 12px; }
+#sendTargetList label:has(input:enabled):hover { background: var(--surface); cursor: pointer; }
+#sendTargetList input { flex: none; margin: 0; accent-color: light-dark(#885600, #f3bb59); }
+.send-target-name { min-width: 0; overflow-wrap: anywhere; }
+.send-target-status { margin-left: auto; white-space: nowrap; color: var(--muted); font-size: 11px; }
+#sendTargetSummary { padding: 8px 4px 1px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.tab.send-target-tab { border-top-color: light-dark(#a36a13, #f3bb59); }
+.tab.send-target-tab::before { display: none; }
+.tab-send-target { display: inline-flex; flex: none; color: light-dark(#885600, #f3bb59); }
+.tab-send-target .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .session-actions-trigger[aria-expanded="false"] svg { transform: rotate(180deg); }
 @media (min-width: 1130px) {
   #app.toolbar-labels .session-actions .toolbar-label { display: inline; }

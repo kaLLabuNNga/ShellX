@@ -41,7 +41,7 @@ On the destination PC, choose **Import backup…**, open the file and review the
 
 ## Work across sessions
 
-Use **Layout** to watch up to eight terminals at once. The selector at the bottom of each pane lets you choose which session it displays. To run the same command on several devices, turn on **Send to All** in the upper-right toolbar and use **Include in Send to All** to choose the recipients. The selection applies to both typed input and commands from the Command Manager. The bottom status bar shows the focused session’s connection details and the number of open sessions.
+Use **Layout** to watch up to eight terminals at once. The selector at the bottom of each pane lets you choose which session it displays. To run the same command on several devices, turn on **Send to All** and open the target count next to the switch to choose the recipients. Amber icons mark the tabs that will receive input. The selection applies to both typed input and commands from the Command Manager. The bottom status bar shows the focused session’s connection details and the number of open sessions.
 
 Under **Settings → Connections**, toggle **Automatic reconnect** for interrupted SSH and Telnet connections. It is off by default. When enabled, ShellX retries up to three times. Edit a saved profile and set **Automatic reconnect** to **On** or **Off** to override the global setting, or select **Use global setting** to follow it.
 

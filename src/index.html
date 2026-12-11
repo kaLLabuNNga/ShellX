@@ -32,7 +32,18 @@
         </div>
         <div id="sessionActions" class="session-actions" role="group" aria-label="Session actions">
           <button id="openLocal" type="button" aria-label="Open local terminal" title="Open local terminal"><span class="toolbar-icon" aria-hidden="true">›_</span><span class="toolbar-label">Local terminal</span></button>
-          <button id="sendToAll" class="send-all-button" type="button" aria-pressed="false" title="Send to All: Off" aria-label="Send to All: Off"><span class="toolbar-icon" aria-hidden="true">⇉</span><span class="toolbar-label">Send to All</span><span id="sendToAllCount" class="send-all-count hidden"></span></button>
+          <div class="send-all-control">
+            <button id="sendToAll" class="send-all-button" type="button" aria-pressed="false" title="Send to All: Off" aria-label="Send to All: Off"><span class="toolbar-icon" aria-hidden="true">⇉</span><span id="sendToAllLabel" class="toolbar-label">Send to All</span></button>
+            <button id="sendToAllTargets" type="button" aria-expanded="false" aria-controls="sendTargetPanel" hidden>
+              <span id="sendToAllCount"></span><span id="sendToAllTargetLabel" class="toolbar-label">targets</span>
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="m2 3.5 3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <section id="sendTargetPanel" class="send-target-panel" aria-labelledby="sendTargetHeading" hidden>
+              <h2 id="sendTargetHeading">Send to All targets</h2>
+              <div id="sendTargetList"></div>
+              <div id="sendTargetSummary" aria-live="polite"></div>
+            </section>
+          </div>
           <button id="closeAllSessions" class="close-all-button" type="button" title="Close all sessions" aria-label="Close all sessions" disabled><span class="toolbar-icon" aria-hidden="true">××</span><span class="toolbar-label">Close All</span></button>
           <button id="globalLogging" class="logging-button" type="button" aria-label="Global Logging" aria-pressed="false" title="Global Logging"><span aria-hidden="true">◎</span><span class="toolbar-label">Global Logging</span></button>
           <button id="logging" class="logging-button" type="button" title="Start logging" aria-label="Start logging" disabled>

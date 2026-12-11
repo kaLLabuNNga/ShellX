@@ -456,11 +456,29 @@ async function test() {
     await evaluate('document.querySelector("#sendToAll").click()');
     const targetCount = () => evaluate('Number(document.querySelector("#sendToAllCount").textContent)');
     assert.equal(await targetCount(), 2);
+    const markedTabs = () => evaluate('document.querySelectorAll(".tab.send-target-tab").length');
+    assert.equal(await markedTabs(), 2);
+    await evaluate('document.querySelector("#sendToAllTargets").click()');
+    assert.ok(await evaluate(`(() => {
+      const panel = document.querySelector('#sendTargetPanel');
+      const [first, second] = panel.querySelectorAll('input');
+      if (panel.hidden || !first.checked || !second.checked) return false;
+      second.focus();
+      second.click();
+      return document.activeElement === second;
+    })()`));
+    assert.equal(await targetCount(), 1);
+    assert.equal(await markedTabs(), 1);
+    await evaluate('document.querySelector("#sendTargetList input:not(:checked)").click()');
+    await evaluate('document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}))');
+    assert.ok(await evaluate('document.querySelector("#sendTargetPanel").hidden && document.activeElement.id === "sendToAllTargets"'));
+    assert.equal(await markedTabs(), 2);
     assert.equal(await evaluate('document.querySelector("#autoReconnectEnabled").checked'), false);
     await evaluate('document.querySelector("#autoReconnectEnabled").click()');
     const pair = telnetClients.slice(-2);
     for (const client of pair) client.resetAndDestroy();
     await until(async () => await targetCount() === 0, 'both targets disconnected');
+    assert.equal(await markedTabs(), 0);
     assert.ok(await evaluate('document.querySelector(".send-target-checkbox:disabled")?.checked'));
     await until(async () => await targetCount() === 2, 'both targets automatically reconnected');
     const restored = telnetClients.slice(-2);
@@ -475,6 +493,10 @@ async function test() {
     await evaluate('document.querySelectorAll(".tab-reconnect").forEach(b => b.click())');
     await until(() => evaluate('document.querySelectorAll(".tab.connected").length === 2'), 'manual restart');
     assert.equal(await targetCount(),1);
+    assert.equal(await markedTabs(), 1);
+    await evaluate('document.querySelector("#sendToAll").click()');
+    assert.equal(await markedTabs(), 0);
+    assert.ok(await evaluate('document.querySelector("#sendToAllTargets").hidden'));
     console.log('Send to All preserves selections through simultaneous automatic and manual reconnects.');
     assert.ok(await evaluate('document.querySelector("#autoReconnectEnabled").checked && !document.querySelector(".tab-state")'));
     for (const mode of ['always', 'never']) {
