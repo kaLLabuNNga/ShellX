@@ -20,16 +20,18 @@ Choose the Windows installer or extract the portable ZIP and open `ShellX.exe`. 
 
 If a known SSH device presents a different host key, ShellX shows the old and new SHA-256 fingerprints. Verify the new fingerprint through a trusted channel, such as a serial console, before choosing **Replace trusted key**.
 
+Choose **No saved login** in **Options** to keep quick connections independent of your default account, even after restarting ShellX. Saved profiles use their own login settings. If an SSH password profile has no stored password, enter it in the terminal after host verification. Press **Ctrl+C** at the SSH username or password prompt to cancel without submitting your input.
+
 For devices that require a second factor after a key, SSH agent or password login, enter the requested response in the session tab. Recognized one-time codes appear as you type. The field is cleared after submission, outside the terminal history and session log.
 
 Choose **Local terminal** in the upper-right session toolbar to start PowerShell on this PC. Local sessions are excluded from **Send to All**. Use the chevron at the right edge to collapse or expand the toolbar. The gear in the title bar opens a separate **Settings** dialog.
 
 ## Keep devices and commands organized
 
-- **Profiles** shows the name, protocol, and address of each saved device in one row. Use **New** to add a profile or folder. Right-click a folder and choose **Open all sessions** to open its profiles and those in its subfolders.
+- **Profiles** shows the name, protocol, and address of each saved device in one row. Use **New** to add a profile or folder. Right-click a folder and choose **Open all sessions** to start its profiles and those in its subfolders in parallel. Each tab handles its own login. ShellX prompts for private key files one profile at a time.
 - **Active** lists open sessions. Use **+** beside a session to save it as a profile. Drag the vertical navigation labels or the open tabs to reorder them.
 - **Manage logins** stores reusable credentials and lets you choose a default account. Open it from **Settings → Connections** or **Options**. Saved passwords are encrypted locally using Windows protection.
-- **Commands** keeps frequently used commands in searchable folders. Select a command to send it to the active terminal. Right-click a saved command or use the **···** button beside a profile to edit or duplicate it.
+- **Commands** keeps frequently used commands in searchable folders. Check the recipients above the list before selecting a command. Right-click a saved command or use the **···** button beside a profile to edit or duplicate it.
 
 ## Back up or transfer your device library
 
@@ -39,13 +41,23 @@ For a move to another PC, choose **With passwords** and set a separate backup pa
 
 On the destination PC, choose **Import backup…**, open the file and review the preview. Existing entries are skipped by default. Choose **Update existing entries** to apply changes to matching records. A backup without passwords preserves passwords already stored on that PC. Imported passwords are saved in Windows Credential Manager. Select any private key files on the destination PC and verify SSH server fingerprints when connecting.
 
+Check changes to hosts, ports, protocols and login assignments before approving password reuse. If an older profile has an invalid host, the preview names it. You can keep all profiles in a recovery export with or without passwords. Correct the host in the profile editor before connecting.
+
+If a profile or login change fails, check the message and retry. ShellX attempts to restore the previous password if the library cannot be saved. Deleting a shared login switches linked profiles to interactive sign-in.
+
 ## Work across sessions
 
-Use **Layout** to watch up to eight terminals at once. The selector at the bottom of each pane lets you choose which session it displays. To run the same command on several devices, turn on **Send to All** and open the target count next to the switch to choose the recipients. Amber icons mark the tabs that will receive input. The selection applies to both typed input and commands from the Command Manager. The bottom status bar shows the focused session’s connection details and the number of open sessions.
+Use **Layout** to watch up to eight terminals at once. Selecting a tab that is outside the layout replaces the session in the outlined pane. The previous session stays open. Use the selector below a pane to see full destinations or swap two visible sessions. To run the same command on several devices, turn on **Send to All** and open the target count next to the switch to choose the recipients. Amber icons mark the tabs that will receive input. The selection applies to both typed input and commands from the Command Manager. The bottom status bar shows the focused session’s connection details and the number of open sessions.
+
+Session numbers stay with their tabs when you reorder them. In PowerShell, commands and input stay local. Returning to a connected device resumes group input. Reconnecting preserves the selection. Closing the last device tab turns **Send to All** off.
+
+If ShellX cannot queue a command, it names the affected sessions and does not retry automatically. Check the device output before sending again. A queued command can still fail on the device.
 
 Under **Settings → Connections**, toggle **Automatic reconnect** for interrupted SSH and Telnet connections. It is off by default. When enabled, ShellX retries up to three times. Edit a saved profile and set **Automatic reconnect** to **On** or **Off** to override the global setting, or select **Use global setting** to follow it.
 
 Right-click a tab to restart or duplicate its session. If a connection fails, press **R** in that terminal to reconnect in the same tab.
+
+ShellX reads saved passwords again for each connection, including retries and duplicates. If you entered an SSH password or key passphrase manually, enter it again when prompted. If you changed the target or login assignment of a password profile, open the updated profile to start a new session.
 
 ## Find and save terminal output
 

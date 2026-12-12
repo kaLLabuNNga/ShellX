@@ -12,6 +12,16 @@ const fields = ['version', ...lists, 'defaultLoginId'];
 const invalidText = /[\u0000-\u001f\u007f]/;
 const invalidCommand = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const idPattern = /^[a-zA-Z0-9._-]{1,128}$/;
+const encoder = new TextEncoder();
+
+export function validHost(host) {
+  return typeof host === 'string' && host.length > 0 && !invalidText.test(host) &&
+    !/\s/.test(host) && encoder.encode(host).length <= 253;
+}
+
+export function invalidHosts(data) {
+  return data.profiles.filter(profile => !validHost(profile.host)).map(profile => profile.name);
+}
 
 function requireValue(condition, message) {
   if (!condition) throw new Error('Invalid ShellX backup: ' + message);
@@ -48,7 +58,7 @@ function checkFolderTree(folders, location) {
 
 // Older local records predate profile authentication, folders and logging options.
 // Only recognized metadata is allowed into the exported document.
-export function normalizeLocalBackup(data) {
+export function normalizeLocalBackup(data, options) {
   const cleaned = { version: 1, defaultLoginId: data.defaultLoginId || null };
   for (const list of lists) {
     cleaned[list] = data[list].map(record => Object.fromEntries(
@@ -71,10 +81,10 @@ export function normalizeLocalBackup(data) {
     profile.logFolder ??= '';
     if (!loginIds.has(profile.savedLoginId)) profile.savedLoginId = null;
   }
-  return validateBackup(cleaned);
+  return validateBackup(cleaned, options);
 }
 
-export function validateBackup(data) {
+export function validateBackup(data, { recoverHosts = false } = {}) {
   checkObject(data, fields, 'File');
   requireValue(data.version === 1, 'unsupported file version.');
   const ids = {};
@@ -98,8 +108,8 @@ export function validateBackup(data) {
   checkReference(data.defaultLoginId, ids.savedLogins, 'Default login');
   for (const profile of data.profiles) {
     requireValue(profile.legacyKex === undefined || typeof profile.legacyKex === 'boolean', 'invalid legacy SSH setting.');
-    checkText(profile.host, 'Host');
-    requireValue(profile.host.length <= 253 && !/\s/.test(profile.host), 'invalid host.');
+    requireValue(validHost(profile.host) || (recoverHosts && typeof profile.host === 'string' && !invalidText.test(profile.host)),
+      'invalid host in “' + profile.name + '”. Edit the profile and correct its host.');
     requireValue(Number.isInteger(profile.port) && profile.port > 0 && profile.port <= 65535, 'invalid port.');
     requireValue(['ssh','telnet'].includes(profile.protocol), 'unsupported protocol.');
     requireValue(['interactive','agent','password','key'].includes(profile.authType), 'unsupported authentication method.');
@@ -118,9 +128,9 @@ export function validateBackup(data) {
   return data;
 }
 
-export function mergeBackup(current, incoming, updateExisting = false) {
-  validateBackup(current);
-  validateBackup(incoming);
+export function mergeBackup(current, incoming, updateExisting = false, options) {
+  validateBackup(current, options);
+  validateBackup(incoming, options);
   const data = { version: 1, defaultLoginId: current.defaultLoginId || incoming.defaultLoginId };
   if (updateExisting && incoming.defaultLoginId !== null) data.defaultLoginId = incoming.defaultLoginId;
   const applied = {};
@@ -136,5 +146,41 @@ export function mergeBackup(current, incoming, updateExisting = false) {
     data[list] = before.map(item => replacing.has(item.id) ? accepted[index++] : item);
     data[list] = data[list].concat(accepted.slice(index));
   }
-  return { data: validateBackup(data), profileIds: applied.profiles, loginIds: applied.savedLogins };
+  return { data: validateBackup(data, options), profileIds: applied.profiles, loginIds: applied.savedLogins };
+}
+
+// Compare the effective result, including references to logins skipped during a merge.
+export function connectionChanges(current, next) {
+  const index = entries => new Map(entries.map(item => [item.id, item]));
+  const before = index(current.profiles);
+  const oldLogins = index(current.savedLogins);
+  const newLogins = index(next.savedLogins);
+  const changes = [];
+  function loginText(id, logins) {
+    if (!id) return 'None';
+    const login = logins.get(id);
+    return login.name + ' (' + login.username + ', ' + id + ')';
+  }
+  function endpoint(profile, logins) {
+    const auth = profile.savedLoginId ? loginText(profile.savedLoginId, logins)
+      : profile.authType + (profile.username ? ' (' + profile.username + ')' : '');
+    return profile.protocol.toUpperCase() + ' ' + profile.host + ':' + profile.port + ' · ' + auth;
+  }
+  for (const profile of next.profiles) {
+    const old = before.get(profile.id);
+    if (!old && !oldLogins.has(profile.savedLoginId)) continue;
+    const from = old ? endpoint(old, oldLogins) : 'New profile using a local login';
+    const to = endpoint(profile, newLogins);
+    if (!old || from !== to || ['host','port','protocol','authType','username','savedLoginId'].some(key => old[key] !== profile[key])) {
+      changes.push(profile.name + ' · ' + from + ' → ' + to);
+    }
+  }
+  for (const login of next.savedLogins) {
+    const old = oldLogins.get(login.id);
+    if (old && old.username !== login.username) changes.push(login.name + ' · ' + old.username + ' → ' + login.username);
+  }
+  if (current.defaultLoginId !== next.defaultLoginId) {
+    changes.push('Default login · ' + loginText(current.defaultLoginId, oldLogins) + ' → ' + loginText(next.defaultLoginId, newLogins));
+  }
+  return changes;
 }

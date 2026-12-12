@@ -109,17 +109,16 @@ fn credential_ids(data: &Value) -> Result<Ids> {
                 "Unexpected field in {name}."
             );
             let id = record["id"].as_str().context("Missing record ID.")?;
-            if Uuid::parse_str(id).is_ok() {
-                let group = match name {
-                    "profiles" => Group::Profile,
-                    "savedLogins" => Group::Login,
-                    _ => continue,
-                };
-                ensure!(
-                    ids.insert((group, id.to_owned())),
-                    "Duplicate credential ID."
-                );
-            }
+            let group = match name {
+                "profiles" => Group::Profile,
+                "savedLogins" => Group::Login,
+                _ => continue,
+            };
+            crate::desktop::credential_key(group.name(), id)?;
+            ensure!(
+                ids.insert((group, id.to_owned())),
+                "Duplicate credential ID."
+            );
         }
     }
     Ok(ids)
@@ -198,25 +197,16 @@ trait Vault {
 }
 
 struct SystemVault;
-impl SystemVault {
-    fn entry(group: Group, id: &str) -> Result<keyring::Entry> {
-        Uuid::parse_str(id)?;
-        Ok(keyring::Entry::new(
-            "ShellX",
-            &format!("{}:{id}", group.name()),
-        )?)
-    }
-}
 impl Vault for SystemVault {
     fn read(&self, group: Group, id: &str) -> Result<Option<String>> {
-        match Self::entry(group, id)?.get_password() {
+        match crate::desktop::credential_entry(group.name(), id)?.get_password() {
             Ok(v) => Ok(Some(v)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(e) => Err(e.into()),
         }
     }
     fn set(&self, group: Group, id: &str, value: Option<&str>) -> Result<()> {
-        let entry = Self::entry(group, id)?;
+        let entry = crate::desktop::credential_entry(group.name(), id)?;
         match value {
             Some(password) => entry.set_password(password)?,
             None => match entry.delete_credential() {
@@ -452,6 +442,25 @@ mod backup_tests {
         fn set(&self, _: Group, _: &str, _: Option<&str>) -> Result<()> {
             unreachable!()
         }
+    }
+
+    #[test]
+    fn legacy_ids_keep_their_passwords_and_references() {
+        use crate::desktop::credential_key;
+        let id = Uuid::new_v4().to_string();
+        assert_eq!(credential_key("profile", &id).unwrap(), format!("profile:{id}"));
+        assert_ne!(credential_key("login", "Login-1").unwrap(), credential_key("login", "login-1").unwrap());
+        for invalid in ["", "a:b", "a/b", "one two", &"a".repeat(129)] {
+            assert!(credential_key("login", invalid).is_err());
+        }
+        let data = json!({"version":1,"profiles":[{"id":"device-1","savedLoginId":"login-1","host":"bad host"}],
+            "savedLogins":[{"id":"login-1","name":"Operators","username":"user"}],"commands":[],
+            "commandFolders":[],"profileFolders":[],"defaultLoginId":"login-1"});
+        let bytes = encode(data.clone(), Some("test"), &FixtureVault).unwrap();
+        let doc = decode(&bytes, Some("test")).unwrap();
+        assert_eq!(doc.data, data);
+        assert_eq!(doc.secrets.len(), 2);
+        assert!(doc.secrets.iter().any(|s| s.id == "login-1" && s.password == "fixture-password"));
     }
 
     #[test]

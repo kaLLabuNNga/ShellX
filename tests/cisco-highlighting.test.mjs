@@ -47,9 +47,9 @@ test('does not override a server-assigned foreground color', () => {
 
 test('updates visible decorations and removes them when disabled', async () => {
   const disposed = [], decorations = [];
-  const buffer = { type: 'normal', baseY: 0, cursorY: 0, viewportY: 0, getLine: () => makeLine('link up') };
+  const buffer = { type: 'normal', baseY: 0, cursorY: 0, viewportY: 0, getNullCell: () => ({}), getLine: () => makeLine('link up') };
   const subscription = () => ({ dispose() {} });
-  const terminal = { cols: 7, rows: 1, buffer: { active: buffer }, onWriteParsed: subscription, onScroll: subscription, onResize: subscription,
+  const terminal = { cols: 7, rows: 1, buffer: { active: buffer, onBufferChange: subscription }, onWriteParsed: subscription, onScroll: subscription, onResize: subscription,
     registerMarker() { const marker = { dispose() { disposed.push(marker); } }; return marker; },
     registerDecoration(options) { decorations.push(options); } };
   const highlighter = createCiscoHighlighter(terminal, true);
@@ -68,4 +68,38 @@ test('custom matches are literal, case insensitive and take precedence over buil
   ]};
   const found = ciscoMatches(makeLine(text,new Set([15])),text.length,palette);
   assert.deepEqual(found.map(m=>[m.x,m.width,m.color]),[[0,5,'#004488'],[6,3,'#ff8800'],[10,2,'#123456']]);
+});
+
+test('hidden panes skip work, visible panes reuse markers and respect later device colors', async () => {
+  const wait = () => new Promise(resolve => setTimeout(resolve,130));
+  let write, colored = false, scans = 0, added = 0, removed = 0;
+  const subscription = () => ({dispose() {}});
+  const active = {
+    type:'normal', baseY:0, viewportY:0, cursorY:0, getNullCell: () => ({}),
+    getLine() { scans++; return makeLine('up', colored ? new Set([1]) : new Set()); }
+  };
+  const terminal = {
+    cols:2, rows:1, buffer:{active,onBufferChange:subscription}, onScroll:subscription, onResize:subscription,
+    onWriteParsed(fn) { write = fn; return subscription(); },
+    registerMarker(line) { return {line, dispose() { removed++; }}; },
+    registerDecoration() { added++; }
+  };
+  const highlighter = createCiscoHighlighter(terminal,true);
+  highlighter.setVisible(false);
+  write();
+  await wait();
+  assert.equal(scans,0);
+  highlighter.setVisible(true);
+  await wait();
+  write();
+  await wait();
+  assert.deepEqual([scans,added,removed],[2,1,0]);
+  colored = true;
+  write();
+  await wait();
+  assert.deepEqual([scans,added,removed],[3,1,1]);
+  write();
+  highlighter.dispose();
+  await wait();
+  assert.equal(scans,3);
 });

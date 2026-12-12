@@ -1,10 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeBackup, normalizeLocalBackup, validateBackup } from '../src/backup-data.mjs';
+import { connectionChanges, invalidHosts, mergeBackup, normalizeLocalBackup, validateBackup, validHost } from '../src/backup-data.mjs';
 
 function empty() {
   return { version: 1, profiles: [], profileFolders: [], commands: [], commandFolders: [], savedLogins: [], defaultLoginId: null };
 }
+
+test('host validation matches the native byte limit and recovery keeps every profile', () => {
+  assert.ok(validHost('a'.repeat(253)));
+  for (const host of ['', 'a'.repeat(254), 'é'.repeat(127), 'bad host', 'a\tb', 'a\x00b']) assert.equal(validHost(host), false);
+  const data = fixture();
+  data.profiles[0].host = 'bad host';
+  assert.throws(() => normalizeLocalBackup(data), /Core/);
+  const recovery = { recoverHosts:true };
+  const rescued = normalizeLocalBackup(data, recovery);
+  assert.deepEqual(invalidHosts(rescued), ['Core']);
+  assert.deepEqual(mergeBackup(empty(), rescued, false, recovery).data, rescued);
+  const repaired = mergeBackup(rescued, fixture(), true, recovery);
+  assert.deepEqual(invalidHosts(repaired.data), []);
+  rescued.profiles[0].port = -1;
+  assert.throws(() => validateBackup(rescued, recovery), /port/);
+});
+
+test('review compares the effective import and catches changed or reused login assignments', () => {
+  const current = fixture();
+  const incoming = fixture();
+  Object.assign(incoming.profiles[0], {protocol:'telnet', host:'other', port:23, savedLoginId:null});
+  assert.deepEqual(connectionChanges(current, mergeBackup(current, incoming).data), []);
+  const changes = connectionChanges(current, mergeBackup(current, incoming, true).data);
+  assert.equal(changes.length, 1);
+  assert.match(changes[0], /SSH router:22.*Operators.*TELNET other:23.*interactive/);
+  incoming.profiles.push({...incoming.profiles[1], id:'added'});
+  assert.match(connectionChanges(current, mergeBackup(current, incoming).data)[0], /local login/);
+  incoming.savedLogins[0].username = 'replacement';
+  assert.ok(connectionChanges(current, mergeBackup(current, incoming, true).data).some(line => line.includes('replacement')));
+});
 
 function fixture() {
   const snapshot = empty();

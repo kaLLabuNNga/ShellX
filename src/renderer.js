@@ -1,8 +1,12 @@
 import './tauri-bridge.js';
-import { normalizeLocalBackup, validateBackup, mergeBackup } from './backup-data.mjs';
+import { libraryTree, fillFolderSelect, createRowSelection } from './library-tree.mjs';
+import { createSessionRow } from './session-list.mjs';
+import { savedCredentials } from './connection-auth.mjs';
+import { canBroadcastTo, recipients, targetLabel, queueInput } from './session-routing.mjs';
+import { normalizeLocalBackup, validateBackup, mergeBackup, validHost } from './backup-data.mjs';
 import { setupBackupUI } from './backup-ui.js';
 import { setupUpdates } from './update-ui.mjs';
-import { persistBackupMetadata } from './backup-storage.mjs';
+import { persistBackupMetadata, persistEdit } from './backup-storage.mjs';
 import { showHostTrust, closeHostTrust, showAuthFields } from './ssh-prompts.js';
 import { loadSettings, setupTerminalSettings, shortcutMatches, terminalOptions } from './terminal-settings.mjs';
 import { attachManagerMenu } from './manager-menu.js';
@@ -18,6 +22,7 @@ window.addEventListener('contextmenu', event => event.preventDefault(), { captur
 
 const $ = (id) => document.getElementById(id);
 const sessions = new Map();
+let nextSessionNumber = 1;
 const profileAuthTypes = new Set(['interactive', 'agent', 'password', 'key']);
 let activeSessionId = null;
 let selectedKey = null;
@@ -44,7 +49,7 @@ let selectedFolderId = null;
 let pendingProfileConnection = null;
 let editingProfileHasPassword = false;
 let terminalFitFrame = null;
-let connectionInProgress = false;
+const queuedKeys = [];
 let splitSessionCount = 1;
 let paneSlots = [];
 let stackedSplit = false;
@@ -77,16 +82,77 @@ $('authType').value = 'interactive';
 $('password').value = '';
 $('passphrase').value = '';
 
-function dismissOnBackdropClick(backdrop, close) {
+function bindEditor(dialog, close) {
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    close();
+  });
+  // A text selection may start in the editor and end over the backdrop.
   let startedOutside = false;
-  backdrop.addEventListener('pointerdown', event => {
-    startedOutside = event.isPrimary && event.button === 0 && event.target === backdrop;
+  dialog.addEventListener('pointerdown', event => {
+    startedOutside = event.isPrimary && event.button === 0 && event.target === dialog;
   }, true);
-  backdrop.addEventListener('pointercancel', () => { startedOutside = false; });
-  backdrop.addEventListener('click', event => {
-    if (startedOutside && event.target === backdrop) close();
+  dialog.addEventListener('pointercancel', () => { startedOutside = false; });
+  dialog.addEventListener('click', event => {
+    if (startedOutside && event.target === dialog) close();
     startedOutside = false;
   });
+}
+
+// Keep focus inside WebView2 when tabbing past the first or last control.
+for (const dialog of document.querySelectorAll('.modal-editor, #savedLoginsDialog')) {
+  dialog.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.isComposing) return;
+    // Escape must dismiss only the top dialog, even if WebView2 grouped two openings.
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (!event.repeat) dialog.requestClose();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const controls = [...dialog.querySelectorAll('button, input, select, textarea')]
+      .filter(field => field.tabIndex >= 0 && !field.disabled && field.checkVisibility());
+    if (event.target !== (event.shiftKey ? controls[0] : controls.at(-1))) return;
+    event.preventDefault();
+    (event.shiftKey ? controls.at(-1) : controls[0]).focus();
+  });
+  dialog.addEventListener('input', event => {
+    if (event.target.matches('[aria-invalid], select, [type="checkbox"]')) clearFieldError(dialog);
+  });
+}
+
+function clearFieldError(dialog) {
+  const field = dialog.querySelector('[aria-invalid="true"]');
+  if (!field) return;
+  field.removeAttribute('aria-invalid');
+  field.removeAttribute('aria-describedby');
+  dialog.querySelector('.field-error')?.remove();
+}
+
+function fieldError(id, message) {
+  const field = $(id);
+  const dialog = field.closest('dialog');
+  clearFieldError(dialog);
+  const error = document.createElement('span');
+  error.className = 'editor-error field-error';
+  error.id = id + 'Error';
+  error.setAttribute('role', 'alert');
+  error.textContent = message;
+  const group = field.closest('.profile-options-grid');
+  if (group) group.append(error);
+  else field.after(error);
+  field.setAttribute('aria-invalid', 'true');
+  field.setAttribute('aria-describedby', error.id);
+  field.focus({ preventScroll: true });
+  (group || field.parentElement).scrollIntoView({ block: 'nearest' });
+}
+
+function closeEditor(dialog, fallback) {
+  if (!dialog.open) return;
+  clearFieldError(dialog);
+  dialog.close();
+  // Native focus restoration cannot return to a collapsed menu or a replaced row.
+  if (document.activeElement === document.body || dialog.contains(document.activeElement)) fallback.focus();
 }
 
 let selectionDialog;
@@ -269,56 +335,19 @@ function updateManagerPanel() {
   scheduleActiveTerminalFit();
 }
 
+const profileRows = createRowSelection();
+
 function renderSessionManager() {
   $('activeCount').textContent = sessions.size ? ' ' + sessions.size : '';
   $('sessionCount').textContent = sessions.size + (sessions.size === 1 ? ' open session' : ' open sessions');
-  const profileId = sessions.get(activeSessionId)?.profileId;
-  for (const row of $('profileList').querySelectorAll('[data-profile-id]')) {
-    row.classList.toggle('current', row.dataset.profileId === profileId);
-  }
-  const list = $('sessionList');
-  list.replaceChildren();
+  profileRows.select(activeSession()?.profileId);
   $('sessionEmpty').classList.toggle('hidden', sessions.size > 0);
   for (const session of sessions.values()) {
-    session.tab.dataset.status = session.status;
+    if (session.tab.dataset.status !== session.status) session.tab.dataset.status = session.status;
     session.tab.querySelector('.tab-reconnect').classList.toggle('hidden', !['error', 'closed'].includes(session.status) || Boolean(session.reconnecting));
-    const row = document.createElement('div');
-    row.className = `manager-session${session.id === activeSessionId ? ' active' : ''}`;
-    const select = document.createElement('button');
-    select.className = 'manager-session-select';
-    select.type = 'button';
-    const state = document.createElement('span');
-    state.className = `session-state ${session.status}`;
-    const details = document.createElement('span');
-    details.className = 'session-details';
-    const name = document.createElement('span');
-    name.className = 'session-name';
-    name.textContent = session.host;
-    const subline = document.createElement('span');
-    subline.className = 'session-subline';
-    subline.textContent = session.status === 'connected' ? `${(session.protocol || 'ssh').toUpperCase()} · ${session.port || 'Shell'}${session.username ? ` · ${session.username}` : ''}` : session.statusText;
-    details.append(name, subline);
-    select.append(state, details);
-    select.addEventListener('click', () => selectSession(session.id));
-    const save = document.createElement('button');
-    save.className = 'manager-session-save';
-    save.type = 'button';
-    save.textContent = '＋';
-    save.title = 'Save session as profile';
-    save.setAttribute('aria-label', `Save ${name.textContent} as profile`);
-    save.disabled = session.status !== 'connected' || ['serial','local'].includes(session.protocol);
-    save.addEventListener('click', () => { void openProfileForm(null, session); });
-    const close = document.createElement('button');
-    close.className = 'manager-session-close';
-    close.type = 'button';
-    close.textContent = '×';
-    close.setAttribute('aria-label', `Close ${name.textContent}`);
-    close.addEventListener('click', () => removeSession(session.id));
-    row.append(select, save, close);
-    list.append(row);
+    session.listEntry.update(session.id === activeSessionId);
   }
   updateSendToAllButton();
-  renderProfiles();
 }
 
 function loadCommands() {
@@ -328,8 +357,8 @@ function loadCommands() {
   } catch { return []; }
 }
 
-function saveCommands() {
-  localStorage.setItem('shellx.commands', JSON.stringify(commands));
+function saveCommands(next = commands) {
+  localStorage.setItem('shellx.commands', JSON.stringify(next));
 }
 
 function loadCommandFolders() {
@@ -344,16 +373,7 @@ function loadCollapsedCommandFolders() {
 function saveCollapsedCommandFolders() { localStorage.setItem('shellx.collapsed-command-folders', JSON.stringify([...collapsedCommandFolders])); }
 
 function populateCommandFolders(select, selectedId = null) {
-  select.replaceChildren(new Option('No folder', ''));
-  const append = (parentId, depth = 0, path = new Set()) => {
-    for (const folder of commandFolders.filter((item) => item.parentId === parentId)) {
-      if (path.has(folder.id)) continue;
-      select.add(new Option(`${'— '.repeat(depth)}${folder.name}`, folder.id));
-      append(folder.id, depth + 1, new Set([...path, folder.id]));
-    }
-  };
-  append(null);
-  select.value = commandFolders.some((folder) => folder.id === selectedId) ? selectedId : '';
+  fillFolderSelect(select, commandFolders, selectedId);
 }
 
 function loadProfiles() {
@@ -381,8 +401,12 @@ function loadProfiles() {
   } catch { return []; }
 }
 
-function saveProfiles() {
-  localStorage.setItem('shellx.profiles', JSON.stringify(profiles));
+function saveProfileOrder(next) {
+  if (libraryBusy) return false;
+  try { persistBackupMetadata(localStorage, { profiles: next }); }
+  catch (error) { showToast('Could not move the profile. ' + error.message); return false; }
+  profiles = next;
+  return true;
 }
 
 function loadSavedLogins() {
@@ -398,8 +422,39 @@ function loadSavedLogins() {
   } catch { return []; }
 }
 
-function saveSavedLogins() {
-  localStorage.setItem('shellx.saved-logins', JSON.stringify(savedLogins));
+let libraryBusy = false;
+function libraryError(message) {
+  const field = $('savedLoginsDialog').open ? $('savedLoginError')
+    : $('profileDialog').open ? $('profileError') : null;
+  if (!field) return showToast(message);
+  field.textContent = message;
+  field.scrollIntoView({ block: 'nearest' });
+}
+
+async function editLibrary(data, secret) {
+  if (libraryBusy) return false;
+  libraryBusy = true;
+  const controls = [$('profileDialog'), $('savedLoginsDialog'), $('sessionManager')];
+  for (const control of controls) control.inert = true;
+  try {
+    await persistEdit(localStorage, data, window.shellx, secret);
+  } catch (error) {
+    libraryError('Changes could not be saved. ' + error.message);
+    return false;
+  } finally {
+    for (const control of controls) control.inert = false;
+    libraryBusy = false;
+  }
+  if (data.profiles) profiles = data.profiles;
+  if (data.savedLogins) savedLogins = data.savedLogins;
+  if (Object.hasOwn(data, 'selectedLoginId')) {
+    selectedSavedLoginId = data.selectedLoginId;
+    resetConnectionAuth();
+  }
+  $('profileError').textContent = $('savedLoginError').textContent = '';
+  if (data.profiles) renderProfiles();
+  if (data.savedLogins) renderSavedLogins();
+  return true;
 }
 
 function defaultSavedLoginId() {
@@ -411,6 +466,17 @@ function loadSavedLoginSelection() {
   const stored = localStorage.getItem('shellx.selected-saved-login');
   if (stored === null) return defaultSavedLoginId();
   return savedLogins.some((login) => login.id === stored) ? stored : '';
+}
+
+function selectSavedLogin(id) {
+  try { localStorage.setItem('shellx.selected-saved-login', id); }
+  catch (error) {
+    $('savedLoginSelect').value = selectedSavedLoginId;
+    libraryError('Could not select the login. ' + error.message);
+    return;
+  }
+  selectedSavedLoginId = id;
+  resetConnectionAuth();
 }
 
 function renderSavedLogins() {
@@ -447,8 +513,7 @@ function renderSavedLogins() {
     use.type = 'button';
     use.textContent = 'Use';
     use.addEventListener('click', () => {
-      selectedSavedLoginId = login.id;
-      localStorage.setItem('shellx.selected-saved-login', login.id);
+      selectSavedLogin(login.id);
       renderSavedLogins();
     });
     const remove = document.createElement('button');
@@ -457,21 +522,20 @@ function renderSavedLogins() {
     remove.textContent = '×';
     remove.setAttribute('aria-label', `Delete ${login.name}`);
     remove.addEventListener('click', async () => {
-      savedLogins = savedLogins.filter((item) => item.id !== login.id);
-      if (defaultId === login.id) localStorage.removeItem('shellx.default-saved-login');
-      if (selectedSavedLoginId === login.id) {
-        selectedSavedLoginId = defaultSavedLoginId();
-        localStorage.setItem('shellx.selected-saved-login', selectedSavedLoginId);
+      const data = { savedLogins: savedLogins.filter(item => item.id !== login.id) };
+      if (defaultId === login.id) data.defaultLoginId = null;
+      if (selectedSavedLoginId === login.id) data.selectedLoginId = '';
+      // Do not reactivate an older profile password after removing a shared login.
+      data.profiles = profiles.map(item => item.savedLoginId === login.id
+        ? { ...item, savedLoginId: null, authType: 'interactive', username: '' } : item);
+      if (await editLibrary(data, { group: 'login', id: login.id, password: null })) {
+        if (editingSavedLoginId === login.id) closeSavedLoginForm();
       }
-      saveSavedLogins();
-      await window.shellx.deleteSavedLoginPassword(login.id).catch(() => {});
-      renderSavedLogins();
     });
     actions.append(use, remove);
     row.append(edit, actions);
     list.append(row);
   }
-  if (!savedLogins.some((login) => login.id === selectedSavedLoginId)) selectedSavedLoginId = defaultId;
   select.value = selectedSavedLoginId;
   updateSavedLoginSummary();
 }
@@ -485,8 +549,12 @@ function updateSavedLoginSummary() {
 }
 
 async function openSavedLoginForm(login = null) {
+  clearFieldError($('savedLoginsDialog'));
+  $('savedLoginError').textContent = '';
+  try { editingSavedLoginHasPassword = login ? Boolean(await window.shellx.getSavedLoginPassword(login.id)) : false; }
+  catch (error) { libraryError('Could not read the login password. ' + error.message); return; }
+  if (!$('savedLoginsDialog').open || (login && !savedLogins.includes(login))) return;
   editingSavedLoginId = login?.id || null;
-  editingSavedLoginHasPassword = login ? Boolean(await window.shellx.getSavedLoginPassword(login.id).catch(() => null)) : false;
   $('savedLoginName').value = login?.name || '';
   $('savedLoginUsername').value = login?.username || '';
   $('savedLoginPassword').value = '';
@@ -497,6 +565,8 @@ async function openSavedLoginForm(login = null) {
 }
 
 function closeSavedLoginForm() {
+  $('savedLoginError').textContent = '';
+  clearFieldError($('savedLoginsDialog'));
   editingSavedLoginId = null;
   editingSavedLoginHasPassword = false;
   $('savedLoginForm').classList.add('hidden');
@@ -535,35 +605,14 @@ function saveCollapsedFolders() {
   localStorage.setItem('shellx.collapsed-profile-folders', JSON.stringify([...collapsedFolderIds]));
 }
 
-function authTypeLabel(type) {
-  return { interactive: 'Prompt', agent: 'SSH agent', password: 'Password', key: 'SSH key' }[type] || 'Prompt';
-}
-
 function populateFolderSelect(select, selectedId = null) {
-  select.replaceChildren();
-  const root = document.createElement('option');
-  root.value = '';
-  root.textContent = 'No folder';
-  select.append(root);
-  const appendOptions = (parentId, depth = 0, path = new Set()) => {
-    for (const folder of folders.filter((item) => item.parentId === parentId)) {
-      if (path.has(folder.id)) continue;
-      const option = document.createElement('option');
-      option.value = folder.id;
-      option.textContent = `${'— '.repeat(depth)}${folder.name}`;
-      select.append(option);
-      appendOptions(folder.id, depth + 1, new Set([...path, folder.id]));
-    }
-  };
-  appendOptions(null);
-  select.value = folders.some((folder) => folder.id === selectedId) ? selectedId : '';
+  fillFolderSelect(select, folders, selectedId);
 }
 
 function createProfileItem(profile, depth = 0) {
   const row = document.createElement('div');
   row.className = 'profile-item';
   row.dataset.profileId = profile.id;
-  row.classList.toggle('current', sessions.get(activeSessionId)?.profileId === profile.id);
   makeProfileDraggable(row, 'profile', profile.id);
   enableProfileReorder(row, profile);
   row.style.marginLeft = `${depth * 8}px`;
@@ -594,13 +643,15 @@ function createProfileItem(profile, depth = 0) {
   duplicate.setAttribute('aria-label', duplicate.title);
   duplicate.addEventListener('click', async () => {
     const copy = { ...profile, id: crypto.randomUUID(), name: `${profile.name.slice(0, 57)} (copy)` };
+    let secret;
     if (profile.protocol === 'ssh' && profile.authType === 'password' && !profile.savedLoginId) {
-      try { await window.shellx.copyProfilePassword(profile.id, copy.id); }
-      catch (error) { showToast(`Could not duplicate profile: ${error.message}`); return; }
+      try {
+        const password = await window.shellx.getProfilePassword(profile.id);
+        if (!profiles.includes(profile)) return;
+        if (password) secret = { group: 'profile', id: copy.id, password };
+      } catch (error) { showToast('Could not duplicate profile. ' + error.message); return; }
     }
-    profiles.push(copy);
-    saveProfiles();
-    renderProfiles();
+    await editLibrary({ profiles: [...profiles, copy] }, secret);
   });
   const remove = document.createElement('button');
   remove.className = 'profile-action delete';
@@ -608,10 +659,8 @@ function createProfileItem(profile, depth = 0) {
   remove.textContent = '×';
   remove.setAttribute('aria-label', `Delete ${profile.name}`);
   remove.addEventListener('click', async () => {
-    profiles = profiles.filter((item) => item.id !== profile.id);
-    saveProfiles();
-    await window.shellx.deleteProfilePassword(profile.id).catch(() => {});
-    renderProfiles();
+    await editLibrary({ profiles: profiles.filter(item => item.id !== profile.id) },
+      { group: 'profile', id: profile.id, password: null });
   });
   actions.classList.add('hidden');
   actions.append(edit, duplicate, remove);
@@ -662,11 +711,12 @@ function enableProfileReorder(element, targetProfile) {
     event.preventDefault();
     event.stopPropagation();
     const before = event.clientY < element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2;
-    const sourceIndex = profiles.findIndex((item) => item.id === draggedProfileItem.id);
-    const [source] = profiles.splice(sourceIndex, 1);
-    const targetIndex = profiles.findIndex((item) => item.id === targetProfile.id);
-    profiles.splice(targetIndex + (before ? 0 : 1), 0, source);
-    saveProfiles();
+    const next = [...profiles];
+    const sourceIndex = next.findIndex((item) => item.id === draggedProfileItem.id);
+    const [source] = next.splice(sourceIndex, 1);
+    const targetIndex = next.findIndex((item) => item.id === targetProfile.id);
+    next.splice(targetIndex + (before ? 0 : 1), 0, source);
+    saveProfileOrder(next);
     draggedProfileItem = null;
     $('profileRootDrop').hidden = true;
     renderProfiles();
@@ -719,8 +769,8 @@ function enableProfileDrop(element, targetId) {
       folders.splice(targetIndex + (sortPosition === 'after' ? 1 : 0), 0, source);
       saveFolders();
     } else if (draggedProfileItem.kind === 'profile') {
-      profiles = profiles.map((item) => item.id === draggedProfileItem.id ? { ...item, folderId: targetId } : item);
-      saveProfiles();
+      const next = profiles.map(item => item.id === draggedProfileItem.id ? { ...item, folderId: targetId } : item);
+      if (!saveProfileOrder(next)) return;
     } else {
       folders = folders.map((item) => item.id === draggedProfileItem.id ? { ...item, parentId: targetId } : item);
       saveFolders();
@@ -732,47 +782,30 @@ function enableProfileDrop(element, targetId) {
   });
 }
 
-let openingFolder = false;
 
-function folderProfiles(folderId, seen = new Set()) {
-  if (seen.has(folderId)) return [];
-  seen.add(folderId);
-  return profiles.filter(profile => profile.folderId === folderId).concat(
-    folders.filter(folder => folder.parentId === folderId).flatMap(folder => folderProfiles(folder.id, seen))
-  );
-}
-
-async function openFolderSessions(items) {
-  if (openingFolder || connectionInProgress) return;
-  openingFolder = true;
-  try {
-    for (const profile of items) {
-      try { await connectProfile(profile); }
-      catch (error) { showToast(error.message); }
-    }
-  } finally { openingFolder = false; }
+function openFolderSessions(items) {
+  for (const profile of items) void connectProfile(profile);
 }
 
 function renderProfiles() {
   const list = $('profileList');
-  list.replaceChildren();
+  const fragment = document.createDocumentFragment();
   const query = $('profileSearch').value.trim().toLocaleLowerCase();
-  const matchingFolders = new Set();
-  const includeAncestors = (id) => { const seen = new Set(); while (id && !seen.has(id)) { seen.add(id); matchingFolders.add(id); id = folders.find((item) => item.id === id)?.parentId || null; } };
-  if (query) {
-    for (const folder of folders) if (folder.name.toLocaleLowerCase().includes(query)) includeAncestors(folder.id);
-    for (const profile of profiles) if (`${profile.name} ${profile.host} ${profile.username}`.toLocaleLowerCase().includes(query)) includeAncestors(profile.folderId);
-  }
-  const matches = (profile) => !query || `${profile.name} ${profile.host} ${profile.username}`.toLocaleLowerCase().includes(query);
-  for (const profile of profiles.filter((item) => !folders.some((folder) => folder.id === item.folderId) && matches(item))) list.append(createProfileItem(profile));
-  const appendFolder = (folder, depth = 0, path = new Set()) => {
-    if (path.has(folder.id) || (query && !matchingFolders.has(folder.id))) return;
-    const nextPath = new Set([...path, folder.id]);
+  const tree = libraryTree(folders, profiles);
+  const searchText = profile => `${profile.name} ${profile.host} ${profile.username}`;
+  profileRows.clear();
+  for (const {folder, item, depth, collapsed} of tree.rows(query, collapsedFolderIds, searchText)) {
+    if (item) {
+      const row = createProfileItem(item, depth);
+      profileRows.add(item.id, row);
+      fragment.append(row);
+      continue;
+    }
     const row = document.createElement('div');
     row.className = 'folder-item';
     attachManagerMenu(row, () => {
-      const items = folderProfiles(folder.id);
-      return [['Open all sessions (' + items.length + ')', () => openFolderSessions(items), items.length > 0 && !openingFolder && !connectionInProgress]];
+      const items = tree.allItemsIn(folder.id);
+      return [['Open all sessions (' + items.length + ')', () => openFolderSessions(items), items.length > 0]];
     });
     makeProfileDraggable(row, 'folder', folder.id);
     enableProfileDrop(row, folder.id);
@@ -781,7 +814,6 @@ function renderProfiles() {
     label.className = 'folder-label';
     label.type = 'button';
     label.textContent = folder.name;
-    const collapsed = !query && collapsedFolderIds.has(folder.id);
     label.title = collapsed ? `Expand ${folder.name}` : `Collapse ${folder.name}`;
     label.setAttribute('aria-expanded', String(!collapsed));
     label.addEventListener('click', () => {
@@ -813,22 +845,21 @@ function renderProfiles() {
     remove.addEventListener('click', () => deleteFolder(folder));
     actions.append(add, rename, remove);
     row.append(label, actions);
-    list.append(row);
-    if (collapsed) return;
-    for (const profile of profiles.filter((item) => item.folderId === folder.id && matches(item))) list.append(createProfileItem(profile, depth + 1));
-    for (const child of folders.filter((item) => item.parentId === folder.id)) appendFolder(child, depth + 1, nextPath);
-  };
-  for (const folder of folders.filter((item) => !folders.some((candidate) => candidate.id === item.parentId))) appendFolder(folder);
+    fragment.append(row);
+  }
+  profileRows.select(activeSession()?.profileId);
+  list.replaceChildren(fragment);
   $('profileEmpty').textContent = query ? 'No matching profiles or folders.' : 'No saved profiles or folders yet.';
   $('profileEmpty').classList.toggle('hidden', list.childElementCount > 0);
 }
 
 async function openProfileForm(profile = null, sourceSession = null) {
-  document.body.append($('profileDialog'));
+  $('profileError').textContent = '';
+  try {
+    editingProfileHasPassword = profile?.authType === 'password' && Boolean(await window.shellx.getProfilePassword(profile.id));
+  } catch (error) { showToast('Could not read the profile password. ' + error.message); return; }
+  if (profile && !profiles.includes(profile)) return;
   editingProfileId = profile?.id || null;
-  editingProfileHasPassword = profile?.authType === 'password'
-    ? Boolean(await window.shellx.getProfilePassword(profile.id).catch(() => null))
-    : false;
   $('profileName').value = profile?.name || sourceSession?.host || '';
   $('profileHost').value = profile?.host || sourceSession?.host || $('host').value.trim();
   const original = profile || profiles.find(item => item.id === sourceSession?.profileId);
@@ -850,13 +881,13 @@ async function openProfileForm(profile = null, sourceSession = null) {
   updateProfilePasswordForm();
   $('saveProfile').textContent = profile ? 'Save changes' : 'Save';
   $('profileDialogTitle').textContent = profile ? 'Edit session profile' : 'New session profile';
-  $('profileDialog').classList.remove('hidden');
-  $('profileName').focus();
+  $('profileDialog').showModal();
 }
 
 function closeProfileForm() {
+  if (libraryBusy) return;
   editingProfileId = null;
-  $('profileDialog').classList.add('hidden');
+  closeEditor($('profileDialog'), $('profileNew').querySelector('summary'));
   $('profileName').value = '';
   $('profileHost').value = '';
   $('profileProtocol').value = 'ssh';
@@ -908,44 +939,51 @@ function deleteFolder(folder) {
   renderProfiles();
 }
 
-function promptForProfile(profile, submittedAddress, message) {
-  return new Promise(resolve => {
-    pendingProfileConnection = { profile, submittedAddress, resolve };
-    openConnectionOptions();
-    showToast(message);
-  });
+function releaseUnusedKey(id) {
+  if (!id || selectedKey?.id === id) return;
+  for (const session of sessions.values()) if (session.connectionRequest?.keyId === id) return;
+  window.shellx.releaseKey(id).catch(error => showToast(error.message));
 }
 
-async function connectProfile(profile, submittedAddress = null) {
-  $('protocol').value = profile.protocol || 'ssh';
-  $('port').value = String(profile.port);
-  updateProtocolUI();
-  if (profile.protocol === 'telnet') return connect(profile, submittedAddress);
-  if (profile.savedLoginId) {
-    const login = savedLogins.find((item) => item.id === profile.savedLoginId);
-    const password = login ? await window.shellx.getSavedLoginPassword(login.id).catch(() => null) : null;
-    if (!login || !password) { showToast('Saved login is unavailable. Edit the profile and select another login.'); return; }
-    $('username').value = login.username;
-    $('password').value = password;
-    $('authType').value = 'password';
-    updateAuthForm();
+function clearConnectionSecrets() {
+  $('password').value = '';
+  $('passphrase').value = '';
+  const previous = selectedKey;
+  selectedKey = null;
+  releaseUnusedKey(previous?.id);
+  $('keyName').textContent = '';
+}
+
+function resetConnectionAuth() {
+  clearConnectionSecrets();
+  $('username').value = '';
+  $('authType').value = 'interactive';
+  updateAuthForm();
+}
+
+function connectProfile(profile, submittedAddress = null) {
+  if (!validHost(profile.host)) {
+    showToast('Correct the host in “' + profile.name + '” before connecting.');
+    return;
+  }
+  if (profile.protocol !== 'ssh' || profile.savedLoginId || profile.authType !== 'key') {
     return connect(profile, submittedAddress);
   }
+  queuedKeys.push({ profile, submittedAddress });
+  requestNextKey();
+}
+
+// Only the key picker uses a shared form. Other folder sessions start immediately.
+function requestNextKey() {
+  if (pendingProfileConnection || !queuedKeys.length) return;
+  pendingProfileConnection = { ...queuedKeys.shift(), port: $('port').value };
+  const { profile } = pendingProfileConnection;
+  clearConnectionSecrets();
+  $('port').value = String(profile.port);
   $('username').value = profile.username;
-  $('authType').value = profile.authType;
-  updateAuthForm();
-  if (profile.authType === 'password') {
-    const savedPassword = await window.shellx.getProfilePassword(profile.id).catch(() => null);
-    if (savedPassword) {
-      $('password').value = savedPassword;
-      return connect(profile, submittedAddress);
-    }
-    return promptForProfile(profile, submittedAddress, 'Enter the password and select Done to connect.');
-  }
-  if (profile.authType === 'key') {
-    return promptForProfile(profile, submittedAddress, 'Choose the private key and select Done to connect.');
-  }
-  return connect(profile, submittedAddress);
+  $('authType').value = 'key';
+  $('optionsTitle').textContent = 'Choose a key for ' + profile.name + ' · ' + profile.host + ':' + profile.port;
+  openConnectionOptions();
 }
 
 function updateProfilePasswordForm() {
@@ -1031,15 +1069,8 @@ function closeCommandFolderForm() {
 
 function renderCommandManager() {
   const list = $('commandList');
-  list.replaceChildren();
+  const fragment = document.createDocumentFragment();
   const query = $('commandSearch').value.trim().toLocaleLowerCase();
-  const matchingFolders = new Set();
-  const includeParents = (id) => { const seen = new Set(); while (id && !seen.has(id)) { seen.add(id); matchingFolders.add(id); id = commandFolders.find((folder) => folder.id === id)?.parentId || null; } };
-  if (query) {
-    for (const folder of commandFolders) if (folder.name.toLocaleLowerCase().includes(query)) includeParents(folder.id);
-    for (const command of commands) if (command.name.toLocaleLowerCase().includes(query)) includeParents(command.folderId);
-  }
-  const matches = (command) => !query || command.name.toLocaleLowerCase().includes(query);
   const appendCommand = (command, depth = 0) => {
     const row = document.createElement('div');
     row.className = 'command-item';
@@ -1048,6 +1079,7 @@ function renderCommandManager() {
     enableCommandDrop(row, 'command', command.id);
     const send = document.createElement('button');
     send.className = 'command-send';
+    send.setAttribute('aria-describedby', 'commandTargets');
     send.type = 'button';
     const name = document.createElement('span');
     name.className = 'command-name';
@@ -1055,12 +1087,7 @@ function renderCommandManager() {
     send.append(name);
     send.addEventListener('click', () => {
       const session = activeSession();
-      if (sendToAll && session?.protocol !== 'local') {
-        sendToSelectedSessions(`${command.command}\r`);
-      } else {
-        if (!session || session.status !== 'connected' || session.authPrompt) { showToast('Connect to a device before sending a command.'); return; }
-        window.shellx.write(session.id, `${command.command}\r`);
-      }
+      void sendInput(session, `${command.command}\r`, command.name);
       session?.terminal.focus();
     });
     const actions = document.createElement('div');
@@ -1090,12 +1117,14 @@ function renderCommandManager() {
     actions.append(edit, duplicate, remove);
     row.append(send, actions);
     attachManagerMenu(row, [['Run', send], ['Edit', edit], ['Duplicate', duplicate], ['Delete', remove]]);
-    list.append(row);
+    fragment.append(row);
   };
-  for (const command of commands.filter((item) => !commandFolders.some((folder) => folder.id === item.folderId) && matches(item))) appendCommand(command);
-  const appendFolder = (folder, depth = 0, path = new Set()) => {
-    if (path.has(folder.id) || (query && !matchingFolders.has(folder.id))) return;
-    const nextPath = new Set([...path, folder.id]);
+  const tree = libraryTree(commandFolders, commands);
+  for (const {folder, item, depth, collapsed} of tree.rows(query, collapsedCommandFolders)) {
+    if (item) {
+      appendCommand(item, depth);
+      continue;
+    }
     const row = document.createElement('div');
     row.className = 'folder-item';
     row.style.marginLeft = `${depth * 14}px`;
@@ -1103,7 +1132,6 @@ function renderCommandManager() {
     enableCommandDrop(row, 'folder', folder.id);
     const label = document.createElement('button');
     label.type = 'button'; label.className = 'folder-label'; label.textContent = folder.name;
-    const collapsed = !query && collapsedCommandFolders.has(folder.id);
     label.setAttribute('aria-expanded', String(!collapsed));
     label.title = collapsed ? `Expand ${folder.name}` : `Collapse ${folder.name}`;
     label.addEventListener('click', () => { if (collapsedCommandFolders.has(folder.id)) collapsedCommandFolders.delete(folder.id); else collapsedCommandFolders.add(folder.id); saveCollapsedCommandFolders(); renderCommandManager(); });
@@ -1114,12 +1142,9 @@ function renderCommandManager() {
       if (commandFolders.some((item) => item.parentId === folder.id) || commands.some((item) => item.folderId === folder.id)) { showToast('Move or delete the contents before deleting this folder.'); return; }
       commandFolders = commandFolders.filter((item) => item.id !== folder.id); collapsedCommandFolders.delete(folder.id); saveCommandFolders(); saveCollapsedCommandFolders(); renderCommandManager();
     });
-    actions.append(add, rename, remove); row.append(label, actions); list.append(row);
-    if (collapsed) return;
-    for (const command of commands.filter((item) => item.folderId === folder.id && matches(item))) appendCommand(command, depth + 1);
-    for (const child of commandFolders.filter((item) => item.parentId === folder.id)) appendFolder(child, depth + 1, nextPath);
-  };
-  for (const folder of commandFolders.filter((item) => !commandFolders.some((candidate) => candidate.id === item.parentId))) appendFolder(folder);
+    actions.append(add, rename, remove); row.append(label, actions); fragment.append(row);
+  }
+  list.replaceChildren(fragment);
   $('commandEmpty').textContent = query ? 'No matching commands or folders.' : 'No saved commands or folders yet.';
   $('commandEmpty').classList.toggle('hidden', list.childElementCount > 0);
 }
@@ -1132,13 +1157,13 @@ function openCommandForm(command = null) {
   populateCommandFolders($('commandFolder'), command?.folderId || null);
   $('saveCommand').textContent = command ? 'Save changes' : 'Save';
   $('commandDialogTitle').textContent = command ? 'Edit command' : 'New command';
-  $('commandDialog').classList.remove('hidden');
-  $('commandName').focus();
+  $('commandError').textContent = '';
+  $('commandDialog').showModal();
 }
 
 function closeCommandForm() {
   editingCommandId = null;
-  $('commandDialog').classList.add('hidden');
+  closeEditor($('commandDialog'), $('addCommand'));
   $('commandName').value = '';
   $('commandText').value = '';
   $('saveCommand').textContent = 'Save';
@@ -1200,7 +1225,6 @@ function visibleSessions() {
   const remaining = [...sessions.keys()].filter(id => !paneSlots.includes(id));
   paneSlots = Array.from({ length: splitSessionCount }, (_, index) =>
     sessions.has(paneSlots[index]) ? paneSlots[index] : remaining.shift());
-  if (!paneSlots.includes(active.id)) return [active];
   return paneSlots.filter(Boolean).map(id => sessions.get(id));
 }
 
@@ -1209,17 +1233,24 @@ function renderTerminalLayout() {
   const terminalArea = $('terminals');
   const visibleIds = new Set(visible.map((session) => session.id));
   for (const [id, session] of sessions) {
-    session.pane.classList.toggle('active', visibleIds.has(id));
+    const shown = visibleIds.has(id);
+    if (!shown) session.resumeFit = true;
+    session.pane.classList.toggle('active', shown);
+    session.pane.classList.toggle('current', id === activeSessionId);
+    session.ciscoHighlighter.setVisible(shown);
     session.pane.style.order = String(paneSlots.indexOf(id));
   }
   terminalArea.querySelectorAll('.empty-slot').forEach(element => element.remove());
-  const split = splitSessionCount > 1 && paneSlots.includes(activeSessionId);
+  const split = splitSessionCount > 1 && Boolean(activeSessionId);
   terminalArea.classList.toggle('split-view', split);
   terminalArea.classList.toggle('stacked', stackedSplit);
   for (let count = 2; count <= 8; count++) terminalArea.classList.toggle('split-count-' + count, split && count === splitSessionCount);
   for (const session of sessions.values()) session.pane.querySelector('.pane-footer')?.remove();
   terminalArea.classList.toggle('broadcasting', sendToAll);
-  if (!split && (!sendToAll || !activeSessionId)) return;
+  // Update the toast offset on layout changes, not on every xterm DOM mutation.
+  const hasFooter = split || (sendToAll && Boolean(activeSessionId));
+  $('toast').classList.toggle('above-footer', hasFooter);
+  if (!hasFooter) return;
   const slots = split ? paneSlots : [activeSessionId];
   slots.forEach((current, index) => {
     let pane = sessions.get(current)?.pane;
@@ -1232,7 +1263,7 @@ function renderTerminalLayout() {
     const footer = document.createElement('div');
     footer.className = 'pane-footer';
     const entries = [...sessions.values()];
-    const name = session => (entries.indexOf(session) + 1) + ' · ' + session.host;
+    const name = session => '#' + session.number + ' · ' + session.host;
     pane.append(footer);
     for (const type of ['mousedown', 'mouseup', 'contextmenu']) footer.addEventListener(type, event => event.stopPropagation());
     const session = sessions.get(current);
@@ -1243,7 +1274,7 @@ function renderTerminalLayout() {
       target.dataset.sessionId = current;
       target.checked = sendTargetIds.has(current);
       target.disabled = session.status !== 'connected' || Boolean(session.authPrompt);
-      target.title = 'Include ' + name(session) + ' in Send to All';
+      target.title = 'Include ' + targetLabel(session) + ' in Send to All';
       target.setAttribute('aria-label', target.title);
       target.onchange = () => {
         if (target.checked) sendTargetIds.add(current);
@@ -1252,7 +1283,10 @@ function renderTerminalLayout() {
       };
       const label = document.createElement('label');
       label.className = 'send-target-label';
-      label.append(target, 'Include in Send to All');
+      const description = document.createElement('span');
+      description.textContent = 'Include in Send to All';
+      label.title = target.title;
+      label.append(target, description);
       footer.append(label);
     }
     if (!split) {
@@ -1263,8 +1297,11 @@ function renderTerminalLayout() {
     }
     const trigger = document.createElement('button');
     trigger.type = 'button';
-    trigger.textContent = current ? name(sessions.get(current)) + ' ▾' : 'Choose session ▾';
-    trigger.setAttribute('aria-label', 'Choose session for pane ' + (index + 1));
+    const caption = document.createElement('span');
+    caption.textContent = session ? name(session) : 'Choose session';
+    trigger.append(caption);
+    trigger.title = session ? targetLabel(session) : 'Choose session';
+    trigger.setAttribute('aria-label', 'Choose session for pane ' + (index + 1) + ', ' + trigger.title);
     trigger.setAttribute('aria-expanded', 'false');
     footer.append(trigger);
     trigger.onclick = () => {
@@ -1275,7 +1312,9 @@ function renderTerminalLayout() {
       menu.className = 'pane-options';
       for (const session of entries) {
         const option = document.createElement('button');
-        option.textContent = (session.id === current ? '✓ ' : '') + name(session);
+        option.textContent = (session.id === current ? '✓ ' : '') + targetLabel(session);
+        option.title = targetLabel(session);
+        if (session.id === current) option.setAttribute('aria-current', 'true');
         option.onclick = () => {
           const previous = paneSlots.indexOf(session.id);
           if (previous >= 0) paneSlots[previous] = current;
@@ -1286,7 +1325,9 @@ function renderTerminalLayout() {
       }
       trigger.setAttribute('aria-expanded', 'true');
       footer.append(menu);
-      menu.querySelector('button')?.focus();
+      // A full endpoint can be wider than its pane.
+      if (menu.getBoundingClientRect().left < 0) menu.classList.add('align-left');
+      (menu.querySelector('[aria-current]') || menu.firstElementChild)?.focus();
     };
   });
 }
@@ -1301,17 +1342,44 @@ document.addEventListener('pointerdown', event => {
   if (!event.target.closest('.pane-footer')) closePaneOptions();
 });
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && event.target.closest('.pane-options')) {
-    event.target.closest('.pane-footer').querySelector('button').focus();
-    closePaneOptions();
+  const menu = event.target.closest('.pane-options, #splitMenu');
+  if (!menu) return;
+  if (event.key === 'Escape' || event.key === 'Tab') {
+    if (event.key === 'Escape') event.preventDefault();
+    if (menu === $('splitMenu')) {
+      menu.classList.add('hidden');
+      $('splitView').setAttribute('aria-expanded', 'false');
+      $('splitView').focus();
+    } else {
+      menu.previousElementSibling.focus();
+      closePaneOptions();
+    }
   }
+  const step = { ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  const buttons = [...menu.querySelectorAll('button')];
+  buttons[(buttons.indexOf(event.target) + step + buttons.length) % buttons.length].focus();
 });
 
 function fitVisibleTerminals() {
   const visible = visibleSessions();
   for (const session of visible) {
+    if (session.resumeFit) {
+      // Let xterm resume its renderer before fitting, or its scrollbar keeps the old height.
+      session.resumeFit = false;
+      scheduleActiveTerminalFit();
+      continue;
+    }
     session.fit.fit();
-    if (session.status === 'connected') window.shellx.resize(session.id, session.terminal.cols, session.terminal.rows);
+    if (session.status !== 'connected') continue;
+    const { cols, rows } = session.terminal;
+    const size = cols + 'x' + rows;
+    if (session.sentSize === size) continue;
+    session.sentSize = size;
+    window.shellx.resize(session.id, cols, rows).then(sent => {
+      if (!sent && session.sentSize === size) session.sentSize = null;
+    }).catch(() => { if (session.sentSize === size) session.sentSize = null; });
   }
   const active = activeSession();
   if (active) $('dimensions').textContent = `${active.terminal.cols} × ${active.terminal.rows}`;
@@ -1327,7 +1395,9 @@ function scheduleActiveTerminalFit() {
 
 function updateSplitViewButton() {
   const button = $('splitView');
-  const label = `Layout: ${splitSessionCount === 1 ? '1 session' : `${splitSessionCount} sessions`}`;
+  const orientation = splitSessionCount === 2 ? (stackedSplit ? ' stacked' : ' side by side') : '';
+  const label = splitSessionCount === 1 ? 'Layout: 1 session' : 'Layout: ' + splitSessionCount + ' sessions' + orientation;
+  button.textContent = splitSessionCount === 1 ? 'Layout ▾' : 'Layout ' + splitSessionCount + ' ▾';
   button.classList.toggle('active', splitSessionCount > 1);
   button.title = label;
   button.setAttribute('aria-label', label);
@@ -1342,6 +1412,7 @@ function setSplitSessionCount(count) {
   $('splitMenu').classList.add('hidden');
   $('splitView').setAttribute('aria-expanded', 'false');
   updateSplitViewButton();
+  activeSession()?.tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   renderTerminalLayout();
   scheduleActiveTerminalFit();
 }
@@ -1349,9 +1420,21 @@ function setSplitSessionCount(count) {
 function updateSendToAllButton() {
   const button = $('sendToAll');
   const targets = selectedConnectedSessions();
-  const targetIds = new Set(targets.map(session => session.id));
+  const source = activeSession();
+  const actual = recipients(source, targets, sendToAll);
+  const targetIds = new Set(actual.map(session => session.id));
+  const local = source?.protocol === 'local';
+  const hint = actual.length ? (actual.length === 1 ? 'Send to ' : 'Send to ' + actual.length + ' sessions\n') +
+    actual.map(targetLabel).join('\n') : 'No connected target';
+  if ($('commandTargets').textContent !== hint) {
+    $('commandTargets').textContent = hint;
+    $('commandTargets').parentElement.scrollTop = 0;
+  }
   for (const session of sessions.values()) {
-    const marked = sendToAll && targetIds.has(session.id);
+    const label = (sendToAll ? '#' + session.number + ' ' : '') + (session.profileName || session.host);
+    const tabLabel = session.tab.querySelector('.tab-label');
+    if (tabLabel.textContent !== label) tabLabel.textContent = label;
+    const marked = sendToAll && !local && targetIds.has(session.id);
     session.tab.classList.toggle('send-target-tab', marked);
     session.tab.querySelector('.tab-send-target').hidden = !marked;
   }
@@ -1371,18 +1454,14 @@ function updateSendToAllButton() {
   $('sendToAllTargets').setAttribute('aria-label', `Send to All targets (${count})`);
   $('sendToAllCount').textContent = String(count);
   $('sendToAllTargetLabel').textContent = count === 1 ? 'target' : 'targets';
-  $('broadcastStatus').textContent = label;
+  $('broadcastStatus').textContent = local ? 'PowerShell · Local only' : actual.length ? label : 'Send to All · No active targets';
   $('broadcastStatus').classList.toggle('hidden', !sendToAll);
   if (!$('sendTargetPanel').hidden) renderSendTargets(count);
   updateTabScrollButtons();
 }
 
-function canReceiveSendToAll(session) {
-  return session.protocol !== 'local' && session.status === 'connected' && !session.authPrompt;
-}
-
 function selectedConnectedSessions() {
-  return [...sessions.values()].filter(session => canReceiveSendToAll(session) && sendTargetIds.has(session.id));
+  return [...sessions.values()].filter(session => canBroadcastTo(session) && sendTargetIds.has(session.id));
 }
 
 function renderSendTargets(count) {
@@ -1402,31 +1481,51 @@ function renderSendTargets(count) {
       list.append(row);
     }
     rows.delete(session.id);
-    const available = canReceiveSendToAll(session);
+    const available = canBroadcastTo(session);
     const checkbox = row.querySelector('input');
     checkbox.checked = sendTargetIds.has(session.id);
     checkbox.disabled = !available;
-    row.querySelector('.send-target-name').textContent = session.profileName || session.host;
+    row.querySelector('.send-target-name').textContent = targetLabel(session);
     row.querySelector('.send-target-status').textContent = session.protocol === 'local' ? 'Local terminal'
       : session.authPrompt || session.status === 'authenticating' ? 'Signing in'
       : session.status === 'connecting' ? 'Connecting'
       : available ? '' : 'Disconnected';
   }
   for (const row of rows.values()) row.remove();
-  const summary = count ? `Input goes to ${count} session${count === 1 ? '' : 's'}` : 'No connected targets';
+  const summary = activeSession()?.protocol === 'local' ? 'PowerShell is local. Group input is paused.'
+    : count ? `${count} connected target${count === 1 ? '' : 's'} selected` : 'No connected targets';
   if ($('sendTargetSummary').textContent !== summary) $('sendTargetSummary').textContent = summary;
 }
 
 function showSendTargetPanel(open) {
+  if ($('sendTargetPanel').hidden === !open) return;
   $('sendTargetPanel').hidden = !open;
   $('sendToAllTargets').setAttribute('aria-expanded', String(open));
   if (open) renderSendTargets(selectedConnectedSessions().length);
+  else $('sendTargetList').replaceChildren();
 }
 
-function sendToSelectedSessions(data) {
-  const targets = selectedConnectedSessions();
-  if (!targets.length) { showToast('No connected sessions selected for Send to All.'); return; }
-  for (const target of targets) window.shellx.write(target.id, data);
+const inputFailures = new Set();
+let failureTimer;
+async function sendInput(source, data, commandName) {
+  const targets = recipients(source, sendToAll ? selectedConnectedSessions() : [], sendToAll);
+  if (!targets.length) { showToast('No connected target for this input.'); return; }
+  if (commandName) $('commandFailure').textContent = '';
+  const failed = await queueInput(targets, data, window.shellx.write);
+  if (!failed.length) return;
+  if (commandName) {
+    const message = 'Could not queue “' + commandName + '” for ' + failed.map(targetLabel).join(', ');
+    $('commandFailure').textContent = message;
+    $('commandFailure').scrollIntoView({ block: 'nearest' });
+    showToast(message);
+    return;
+  }
+  for (const target of failed) inputFailures.add(targetLabel(target));
+  failureTimer ??= setTimeout(() => {
+    showToast('Input could not be queued for ' + [...inputFailures].join(', '));
+    inputFailures.clear();
+    failureTimer = null;
+  }, 400);
 }
 
 function updateLoggingButton(active) {
@@ -1492,13 +1591,17 @@ function selectSession(sessionId) {
   const session = sessions.get(sessionId);
   if (!session) return;
   if (findSession && findSession !== session) closeFind(false);
+  // Fill empty panes first. In a full layout an unassigned tab takes the focused pane.
+  const slot = paneSlots.indexOf(activeSessionId);
+  if (splitSessionCount > 1 && slot >= 0 && !paneSlots.includes(sessionId) &&
+      paneSlots.every(id => sessions.has(id))) {
+    paneSlots[slot] = sessionId;
+  }
   activeSessionId = sessionId;
   for (const [id, item] of sessions) {
     item.tab.classList.toggle('active', id === sessionId);
   }
-  updateTabScrollButtons();
   session.tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  updateTabScrollButtons();
   renderTerminalLayout();
   $('welcome').classList.add('hidden');
   $('logging').disabled = session.status !== 'connected';
@@ -1508,10 +1611,19 @@ function selectSession(sessionId) {
   else setStatus(session.statusText || 'Connecting…', session.status === 'error' ? 'error' : 'connecting');
   renderSessionManager();
   scheduleActiveTerminalFit();
+  const previousFocus = document.activeElement;
   requestAnimationFrame(() => {
-    if (session.pane.querySelector('.ssh-auth input')) session.pane.querySelector('.ssh-auth input').focus();
-    else session.terminal.focus();
+    // A user may already have moved on to the target picker or another control.
+    if (activeSessionId !== sessionId || pendingProfileConnection) return;
+    if (document.activeElement !== previousFocus && document.activeElement !== document.body) return;
+    focusSession(session);
   });
+}
+
+function focusSession(session) {
+  const input = session.pane.querySelector('.ssh-auth input');
+  if (input) input.focus();
+  else session.terminal.focus();
 }
 
 function setConnectedStatus(session) {
@@ -1520,40 +1632,54 @@ function setConnectedStatus(session) {
   setStatus(`Connected · ${protocol}${host}`, 'connected');
 }
 
-function removeSession(sessionId, disconnect = true) {
-  const session = sessions.get(sessionId);
-  if (!session) return;
+function disposeSession(session) {
+  const sessionId = session.id;
   if (findSession === session) closeFind(false);
   session.reconnectCancelled = true;
   clearTimeout(session.reconnectTimer);
-  if (disconnect) window.shellx.disconnect(sessionId);
+  window.shellx.disconnect(sessionId);
   session.ciscoHighlighter.dispose();
   session.terminal.dispose();
   closeHostTrust(session.id);
   tabStripObserver.unobserve(session.tab);
   session.tab.remove();
-  updateTabScrollButtons();
+  session.listEntry.row.remove();
   session.pane.remove();
   sessions.delete(sessionId);
+  releaseUnusedKey(session.connectionRequest?.keyId);
   sendTargetIds.delete(sessionId);
-  renderSessionManager();
-  updateCloseAllButton();
-  if (activeSessionId === sessionId) {
-    activeSessionId = null;
-    const next = paneSlots.find(id => sessions.has(id)) || sessions.keys().next().value;
-    if (next) selectSession(next);
-    else {
-      renderTerminalLayout();
-      $('welcome').classList.remove('hidden');
-      $('logging').disabled = true;
-      updateLoggingButton(false);
-      setStatus('Ready');
-      $('dimensions').textContent = '— × —';
-    }
-  } else { renderTerminalLayout(); scheduleActiveTerminalFit(); }
 }
 
-function createSessionTab({ id, host, port, username, protocol, profileName }) {
+function removeSession(sessionId) {
+  const session = sessions.get(sessionId);
+  if (!session) return;
+  disposeSession(session);
+  refreshAfterClose();
+}
+
+function refreshAfterClose() {
+  if (![...sessions.values()].some(item => item.protocol !== 'local')) {
+    sendToAll = false;
+    sendTargetIds.clear();
+    showSendTargetPanel(false);
+  }
+  updateCloseAllButton();
+  if (!sessions.has(activeSessionId)) {
+    activeSessionId = null;
+    const next = paneSlots.find(id => sessions.has(id)) || sessions.keys().next().value;
+    if (next) return selectSession(next);
+    $('welcome').classList.remove('hidden');
+    $('logging').disabled = true;
+    updateLoggingButton(false);
+    setStatus('Ready');
+    $('dimensions').textContent = '— × —';
+  }
+  renderTerminalLayout();
+  renderSessionManager();
+  if (sessions.size) scheduleActiveTerminalFit();
+}
+
+function createSessionTab({ id, host, port, username, protocol, profileName, profileId }) {
   const tab = document.createElement('button');
   tab.className = 'tab';
   tab.draggable = true;
@@ -1594,7 +1720,6 @@ function createSessionTab({ id, host, port, username, protocol, profileName }) {
   });
   tab.innerHTML = `<span class="tab-send-target" title="Send to All target" hidden><span class="sr-only">Send to All target: </span><svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M5.2 4.8a4.5 4.5 0 0 0 0 6.4m5.6-6.4a4.5 4.5 0 0 1 0 6.4M3.3 2.9a7.1 7.1 0 0 0 0 10.2m9.4-10.2a7.1 7.1 0 0 1 0 10.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/></svg></span><span class="tab-label"></span><span class="tab-reconnect hidden" role="button" tabindex="0" title="Reconnect session" aria-label="Reconnect session">↻</span><span class="tab-close" aria-label="Close session">×</span>`;
   tab.querySelector('.tab-label').textContent = profileName || host;
-  tab.title = profileName ? profileName + ' · ' + host : host;
   tab.addEventListener('click', (event) => {
     if (event.target.closest('.tab-reconnect')) { void reconnectSession(id); return; }
     if (event.target.closest('.tab-close')) { removeSession(id); return; }
@@ -1658,7 +1783,7 @@ function createSessionTab({ id, host, port, username, protocol, profileName }) {
     const current = sessions.get(id);
     if (event.type === 'keydown' && event.key === 'Enter' && !event.ctrlKey && !event.altKey && !event.metaKey && current && (current.status === 'connected' || current.authPrompt)) {
       current.terminal.scrollToBottom();
-      if (sendToAll && current.status === 'connected' && !current.authPrompt) {
+      if (sendToAll && canBroadcastTo(current)) {
         for (const target of selectedConnectedSessions()) {
           if (target.id !== current.id) target.terminal.scrollToBottom();
         }
@@ -1686,16 +1811,17 @@ function createSessionTab({ id, host, port, username, protocol, profileName }) {
     const current = sessions.get(id);
     if (current?.authPrompt) handleAuthInput(current, data);
     else if (current?.status === 'connected') {
-      if (sendToAll && current.protocol !== 'local') {
-        sendToSelectedSessions(data);
-      } else window.shellx.write(id, data);
+      void sendInput(current, data);
     }
   });
 
-  const session = { id, host, port, username, protocol, profileName, tab, pane, terminal, fit, ciscoHighlighter, status: 'connecting', statusText: `Connecting to ${host}…`, logging: false, logPath: null };
+  const session = { id, host, port, username, protocol, profileName, profileId, tab, pane, terminal, fit, ciscoHighlighter, status: 'connecting', statusText: `Connecting to ${host}…`, logging: false, logPath: null };
+  session.listEntry = createSessionRow(session, { selectSession, openProfileForm, removeSession });
+  $('sessionList').append(session.listEntry.row);
+  session.number = nextSessionNumber++;
+  tab.title = targetLabel(session);
   sessions.set(id, session);
   session.search = search;
-  renderSessionManager();
   updateCloseAllButton();
   selectSession(id);
   terminal.writeln(`\x1b[90mConnecting to ${host}:${port}…\x1b[0m`);
@@ -1721,10 +1847,10 @@ function handleAuthInput(session, data) {
       session.terminal.write(prompt.prompt);
     } else if (character === '\x03') {
       session.terminal.write('^C\r\n');
-      const responses = [...challenge.responses, challenge.buffer];
-      while (responses.length < challenge.prompts.length) responses.push('');
+      challenge.buffer = '';
+      challenge.responses.length = 0;
       session.authPrompt = null;
-      window.shellx.respondAuth(session.id, challenge.id, responses);
+      window.shellx.cancelAuth(session.id, challenge.id).catch(error => showToast(error.message));
       return;
     } else if (character === '\x7f' || character === '\b') {
       if (challenge.buffer.length) {
@@ -1738,64 +1864,57 @@ function handleAuthInput(session, data) {
   }
 }
 
+// A terminal status event can arrive before the corresponding Tauri promise settles.
+// A late completion must never unlock another tab's pending login.
 async function connect(profile = null, submittedAddress = null) {
-  if (connectionInProgress) return;
-  if ($('protocol').value === 'serial') return connectDevice('serial');
-  const protocol = $('protocol').value === 'telnet' ? 'telnet' : 'ssh';
-  const host = profile ? profile.host : $('host').value.trim();
+  if (!profile && pendingProfileConnection) return;
+  const protocol = profile?.protocol ?? $('protocol').value;
+  if (protocol === 'serial') return connectDevice('serial');
+  const host = profile?.host ?? $('host').value.trim();
+  const port = profile?.port ?? Number($('port').value || (protocol === 'telnet' ? 23 : 22));
   const loginId = (profile ? profile.savedLoginId : selectedSavedLoginId) || null;
-  let telnetLogin = null;
-  if (protocol === 'telnet' && loginId) {
-    const login = savedLogins.find((item) => item.id === loginId);
-    const password = login ? await window.shellx.getSavedLoginPassword(login.id).catch(() => null) : null;
-    if (!login || !password) { showToast('Saved login is unavailable. Edit it or choose No saved login.'); return; }
-    if (/[\r\n]/.test(login.username + password)) { showToast('Telnet login details must not contain line breaks.'); return; }
-    telnetLogin = { username: login.username, password };
+  const authType = protocol !== 'ssh' ? 'interactive' : loginId ? 'password' : profile?.authType ?? $('authType').value;
+  const username = protocol === 'ssh' && !loginId ? profile?.username ?? $('username').value.trim() : '';
+  const manualPassword = authType === 'password' && !loginId && !profile;
+  if (!profile && !validHost(host)) {
+    $('host').focus();
+    showToast('Enter a host without spaces, up to 253 bytes.');
+    return;
   }
-  if (protocol === 'ssh' && !profile && selectedSavedLoginId) {
-    const login = savedLogins.find((item) => item.id === selectedSavedLoginId);
-    const password = login ? await window.shellx.getSavedLoginPassword(login.id).catch(() => null) : null;
-    if (!login || !password) {
-      showToast('The selected saved login has no available password. Edit it in Settings or choose No saved login.');
+  if (!profile) {
+    const pending = [...sessions.values()].find(item => item.starting && !item.profileId &&
+      item.host === host && item.port === port && item.protocol === protocol && item.savedLoginId === loginId &&
+      item.connectionRequest.authType === authType && item.connectionRequest.username === username);
+    if (pending) {
+      selectSession(pending.id);
+      showToast('This connection is already starting.');
       return;
     }
-    $('username').value = login.username;
-    $('password').value = password;
-    $('authType').value = 'password';
-    updateAuthForm();
   }
-  const port = Number($('port').value || (protocol === 'telnet' ? 23 : 22));
-  const username = protocol === 'ssh' ? $('username').value.trim() : telnetLogin?.username || '';
-  const authType = protocol === 'ssh' ? $('authType').value : 'interactive';
-  if (!host) { $('host').focus(); showToast('Enter an IP address or DNS name.'); return; }
-  if (authType === 'password' && !$('password').value) { $('password').focus(); showToast('Enter your SSH password.'); return; }
-  if (authType === 'key' && !selectedKey) { showToast('Choose an SSH private key first.'); return; }
-  if (!Number.isInteger(port) || port < 1 || port > 65535) { $('port').focus(); showToast('Enter a valid port from 1 to 65535.'); return; }
+  if (manualPassword && !$('password').value) return optionError('password', 'Enter your SSH password.');
+  if (authType === 'key' && !selectedKey) return optionError('chooseKey', 'Choose an SSH private key first.');
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return optionError('port', 'Enter a valid port from 1 to 65535.');
 
-  connectionInProgress = true;
   const id = crypto.randomUUID();
-  const session = createSessionTab({ id, host, port, username, protocol, profileName: profile?.name });
+  const request = { sessionId: id, host, port, username, authType };
+  const secrets = {};
+  if (manualPassword) secrets.password = $('password').value;
+  if (authType === 'key') {
+    request.keyId = selectedKey.id;
+    request.promptPassphrase = Boolean($('passphrase').value);
+    secrets.passphrase = $('passphrase').value;
+  }
+  const session = createSessionTab({ id, host, port, username, protocol, profileName: profile?.name, profileId: profile?.id });
   if (profile ? submittedAddress === $('host').value : $('host').value.trim() === host) $('host').value = '';
-  session.profileId = profile?.id;
   session.savedLoginId = loginId;
-  session.connectionRequest = {
-    sessionId: id, host, port, username, authType,
-    password: protocol === 'telnet' ? telnetLogin?.password : authType === 'password' ? $('password').value : undefined,
-    keyId: authType === 'key' ? selectedKey.id : undefined,
-    passphrase: authType === 'key' ? $('passphrase').value : undefined
-  };
+  session.connectionRequest = request;
+  if (!pendingProfileConnection) resetConnectionAuth();
+  session.starting = true;
   try {
     session.fit.fit();
-    await connectSessionTransport(session, {
-      ...session.connectionRequest,
-      cols: session.terminal.cols, rows: session.terminal.rows
-    });
-    $('password').value = '';
-    $('passphrase').value = '';
-    $('username').value = '';
-    $('authType').value = 'interactive';
-    updateAuthForm();
+    await connectSessionTransport(session, secrets);
   } catch (error) {
+    if (!sessions.has(id) || !session.starting) return;
     session.status = 'error';
     session.statusText = error.message;
     session.tab.classList.add('error');
@@ -1804,7 +1923,7 @@ async function connect(profile = null, submittedAddress = null) {
     showRestartHint(session);
     if (activeSessionId === id) setStatus(`Connection failed · ${error.message}`, 'error');
   } finally {
-    connectionInProgress = false;
+    session.starting = false;
   }
 }
 
@@ -1813,12 +1932,16 @@ async function refreshSerialPorts() {
   const previous = select.value;
   try {
     const ports = await window.shellx.listSerial();
+    $('optionsError').textContent = '';
     select.replaceChildren(new Option(ports.length ? 'Select COM port' : 'No COM ports found', ''),
       ...ports.map(port => new Option(port.path, port.path)));
     if (ports.some(port => port.path === previous)) select.value = previous;
   } catch (error) {
     select.replaceChildren(new Option('COM ports unavailable', ''));
-    showToast(error.message);
+    if ($('connectionOptions').open && $('protocol').value === 'serial') {
+      $('optionsError').textContent = error.message;
+      $('optionsError').scrollIntoView({ block: 'nearest' });
+    } else showToast(error.message);
   }
 }
 
@@ -1828,20 +1951,19 @@ async function connectDevice(protocol) {
   const baudRate = Number($('serialBaud').value);
   if (!host) { showToast('Choose a COM port.'); return; }
   if (!local && (!Number.isInteger(baudRate) || baudRate < 1 || baudRate > 4000000)) {
-    showToast('Enter a valid baud rate in Connection options.');
-    return;
+    return optionError('serialBaud', 'Enter a baud rate from 1 to 4000000.');
   }
-  connectionInProgress = true;
   const id = crypto.randomUUID();
   const session = createSessionTab({ id, host, port: local ? null : baudRate, username: '', protocol });
+  session.starting = true;
   session.connectionRequest = local ? {sessionId:id, host, cols:session.terminal.cols, rows:session.terminal.rows} : { sessionId: id, host, serial: {
     baudRate, dataBits: Number($('serialBits').value), stopBits: Number($('serialStop').value),
     parity: $('serialParity').value, flow: $('serialFlow').value
   } };
   try {
-    await connectSessionTransport(session, session.connectionRequest);
+    await connectSessionTransport(session);
   } catch (error) {
-    if (!sessions.has(id)) return;
+    if (!sessions.has(id) || !session.starting) return;
     session.status = 'error';
     session.statusText = error.message;
     session.tab.classList.add('error');
@@ -1850,17 +1972,26 @@ async function connectDevice(protocol) {
     renderSessionManager();
     if (activeSessionId === id) setStatus(error.message, 'error');
   } finally {
-    connectionInProgress = false;
+    session.starting = false;
   }
 }
 
-function connectSessionTransport(session, request) {
+async function connectSessionTransport(session, secrets = {}) {
+  const credentials = await savedCredentials(session, () => {
+    if (libraryBusy) throw new Error('Authentication settings are being saved. Try again.');
+    return { profiles, savedLogins };
+  }, window.shellx);
+  if (sessions.get(session.id) !== session) return;
+  const request = {
+    ...session.connectionRequest, ...credentials, ...secrets,
+    cols: session.terminal.cols, rows: session.terminal.rows
+  };
   const profile = profiles.find(item => item.id === session.profileId);
   const automatic = profile?.logMode === 'always' || (profile?.logMode !== 'never' && $('autoLogEnabled').checked);
-  if (automatic) request = { ...request, autoLog: {
+  if (automatic) request.autoLog = {
     name: profile?.name || session.host,
     folder: profile?.logFolder || $('defaultLogFolder').value || null
-  } };
+  };
   if (session.protocol === 'local') return window.shellx.connectLocal(request);
   if (session.protocol === 'serial') return window.shellx.connectSerial(request);
   return session.protocol === 'telnet' ? window.shellx.connectTelnet(request) : window.shellx.connect(request);
@@ -1899,7 +2030,7 @@ function scheduleReconnect(session, attempt = 1) {
     if (!automaticReconnectEnabled(session)) return scheduleReconnect(session, attempt);
     if (session.reconnectCancelled || !sessions.has(session.id)) return;
     try {
-      await connectSessionTransport(session, { ...session.connectionRequest, cols: session.terminal.cols, rows: session.terminal.rows });
+      await connectSessionTransport(session);
       if (session.reconnectCancelled || !sessions.has(session.id)) { window.shellx.disconnect(session.id); return; }
       session.reconnecting = false;
     } catch (error) {
@@ -1922,13 +2053,12 @@ async function duplicateSession(source) {
   const request = source.connectionRequest;
   if (!request) return;
   const id = crypto.randomUUID();
-  const copy = createSessionTab({ id, host: source.host, port: source.port, protocol: source.protocol, username: source.username, profileName: source.profileName });
-  copy.profileId = source.profileId;
+  const copy = createSessionTab({ id, host: source.host, port: source.port, protocol: source.protocol, username: source.username, profileName: source.profileName, profileId: source.profileId });
   copy.connectionRequest = { ...request, sessionId: id };
   copy.savedLoginId = source.savedLoginId;
   try {
     copy.fit.fit();
-    await connectSessionTransport(copy, { ...copy.connectionRequest, cols: copy.terminal.cols, rows: copy.terminal.rows });
+    await connectSessionTransport(copy);
   } catch (error) {
     if (!sessions.has(id)) return;
     copy.status = 'error';
@@ -1959,7 +2089,7 @@ async function reconnectSession(sessionId, allowConnected = false) {
       if (!sessions.has(sessionId)) return;
       if (session.logging) setLoggingState(session, false);
     }
-    await connectSessionTransport(session, { ...session.connectionRequest, cols: session.terminal.cols, rows: session.terminal.rows });
+    await connectSessionTransport(session);
     if (session.reconnectCancelled || !sessions.has(sessionId)) { window.shellx.disconnect(sessionId); return; }
     session.reconnecting = false;
   } catch (error) {
@@ -2053,8 +2183,11 @@ $('host').addEventListener('keydown', (event) => {
 
 function updateAuthForm() {
   const type = $('authType').value;
-  const isSerial = $('protocol').value === 'serial';
-  const isTelnet = $('protocol').value === 'telnet';
+  const profileKey = Boolean(pendingProfileConnection);
+  const isSerial = !profileKey && $('protocol').value === 'serial';
+  const isTelnet = !profileKey && $('protocol').value === 'telnet';
+  $('savedLoginOption').classList.toggle('hidden', isSerial || profileKey);
+  $('authType').disabled = $('port').disabled = $('username').disabled = profileKey;
   $('serialOptions').classList.toggle('hidden', !isSerial);
   $('portOption').classList.toggle('hidden', isSerial);
   $('credentialFootnote').classList.toggle('hidden', isSerial);
@@ -2073,7 +2206,6 @@ function updateProtocolUI() {
   $('host').classList.toggle('hidden', isSerial);
   $('serialPort').classList.toggle('hidden', !isSerial);
   $('savedLoginSelect').disabled = isSerial;
-  $('savedLoginOption').classList.toggle('hidden', isSerial);
   updateSavedLoginSummary();
   if (isSerial) void refreshSerialPorts();
   $('protocol').title = isTelnet ? 'Telnet is unencrypted' : 'SSH';
@@ -2081,6 +2213,7 @@ function updateProtocolUI() {
 }
 
 $('protocol').addEventListener('change', () => {
+  resetConnectionAuth();
   if (['22', '23', ''].includes($('port').value)) $('port').value = $('protocol').value === 'telnet' ? '23' : '22';
   updateProtocolUI();
 });
@@ -2097,37 +2230,53 @@ $('serialPort').addEventListener('change', () => {
 });
 
 function openConnectionOptions() {
-  $('connectionOptions').classList.remove('hidden');
   updateAuthForm();
-  $('closeConnectionOptions').focus();
+  $('connectionOptions').showModal();
+}
+
+function optionError(id, message) {
+  if (!$('connectionOptions').open) openConnectionOptions();
+  fieldError(id, message);
 }
 
 function closeConnectionOptions() {
-  $('connectionOptions').classList.add('hidden');
-  $('openConnectionOptions').focus();
+  $('optionsTitle').textContent = 'Connection options';
+  $('optionsError').textContent = '';
+  closeEditor($('connectionOptions'), $('openConnectionOptions'));
 }
 
 function cancelConnectionOptions() {
-  pendingProfileConnection?.resolve();
+  if (pendingProfileConnection) {
+    $('port').value = pendingProfileConnection.port;
+  }
   pendingProfileConnection = null;
+  resetConnectionAuth();
   closeConnectionOptions();
+  requestNextKey();
 }
 
 function saveConnectionOptions() {
   const connectAfterOptions = pendingProfileConnection;
+  if (connectAfterOptions && !selectedKey) return optionError('chooseKey', 'Choose an SSH private key first.');
+  if (!connectAfterOptions) {
+    if ($('protocol').value === 'serial') {
+      if (!$('serialBaud').value || !$('serialBaud').validity.valid) return optionError('serialBaud', 'Enter a baud rate from 1 to 4000000.');
+    } else if (!$('port').validity.valid) return optionError('port', 'Enter a valid port from 1 to 65535.');
+  }
+  if (connectAfterOptions) $('port').value = connectAfterOptions.port;
   pendingProfileConnection = null;
   closeConnectionOptions();
-  if (connectAfterOptions) connectAfterOptions.resolve(connect(connectAfterOptions.profile, connectAfterOptions.submittedAddress));
+  if (connectAfterOptions) {
+    void connect(connectAfterOptions.profile, connectAfterOptions.submittedAddress);
+    requestNextKey();
+  }
 }
 
-$('authType').addEventListener('change', updateAuthForm);
-$('openConnectionOptions').addEventListener('click', () => { pendingProfileConnection = null; openConnectionOptions(); });
+$('authType').addEventListener('change', () => { clearConnectionSecrets(); updateAuthForm(); });
+$('openConnectionOptions').addEventListener('click', openConnectionOptions);
 $('closeConnectionOptions').addEventListener('click', cancelConnectionOptions);
 $('saveOptions').addEventListener('click', saveConnectionOptions);
-dismissOnBackdropClick($('connectionOptions'), cancelConnectionOptions);
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !$('savedLoginsDialog').open && !$('connectionOptions').classList.contains('hidden')) cancelConnectionOptions();
-});
+bindEditor($('connectionOptions'), cancelConnectionOptions);
 $('authType').addEventListener('keydown', (event) => { if (event.key === 'Enter') saveConnectionOptions(); });
 updateAuthForm();
 
@@ -2165,11 +2314,11 @@ $('sendToAll').addEventListener('click', () => {
     renderTerminalLayout();
     scheduleActiveTerminalFit();
     updateSendToAllButton();
-    renderSessionManager();
+    activeSession()?.tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     showToast('Send to All is off.');
     return;
   }
-  const targets = [...sessions.values()].filter(canReceiveSendToAll);
+  const targets = [...sessions.values()].filter(canBroadcastTo);
   if (!targets.length) { showToast('Connect to a device before enabling Send to All.'); return; }
   sendTargetIds.clear();
   for (const session of targets) sendTargetIds.add(session.id);
@@ -2177,11 +2326,14 @@ $('sendToAll').addEventListener('click', () => {
   renderTerminalLayout();
   scheduleActiveTerminalFit();
   updateSendToAllButton();
-  renderSessionManager();
+  activeSession()?.tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   showToast(`Send to All is on for ${targets.length} session${targets.length === 1 ? '' : 's'}.`);
 });
 $('closeAllSessions').addEventListener('click', () => {
-  for (const sessionId of [...sessions.keys()]) removeSession(sessionId);
+  queuedKeys.length = 0;
+  if (pendingProfileConnection) cancelConnectionOptions();
+  for (const session of sessions.values()) disposeSession(session);
+  refreshAfterClose();
   showToast('All sessions closed.');
 });
 $('splitView').addEventListener('click', () => {
@@ -2189,6 +2341,7 @@ $('splitView').addEventListener('click', () => {
   const open = menu.classList.contains('hidden');
   menu.classList.toggle('hidden', !open);
   $('splitView').setAttribute('aria-expanded', String(open));
+  if (open) (menu.querySelector('.active') || menu.firstElementChild).focus();
 });
 document.querySelectorAll('[data-split-count]').forEach((button) => {
   const count = Number(button.dataset.splitCount);
@@ -2202,6 +2355,9 @@ document.querySelectorAll('[data-split-count]').forEach((button) => {
   button.addEventListener('click', () => {
     stackedSplit = Boolean(button.dataset.stacked);
     setSplitSessionCount(count);
+    const session = activeSession();
+    if (session) focusSession(session);
+    else $('splitView').focus();
   });
 });
 document.addEventListener('click', (event) => {
@@ -2212,7 +2368,7 @@ document.addEventListener('click', (event) => {
   }
 });
 
-$('openLocal').addEventListener('click', () => { if (!connectionInProgress) void connectDevice('local'); });
+$('openLocal').addEventListener('click', () => { void connectDevice('local'); });
 const sessionActionsToggle = $('openSessionActions');
 function setSessionActionsExpanded(expanded) {
   $('sessionActions').hidden = !expanded;
@@ -2284,6 +2440,7 @@ setupUpdates({ get: $, api: window.shellx, showSettings: () => {
 } });
 $('closeManager').addEventListener('click', () => { managerOpen = false; updateManagerPanel(); });
 const savedLoginsDialog = $('savedLoginsDialog');
+savedLoginsDialog.addEventListener('cancel', event => { if (libraryBusy) event.preventDefault(); });
 for (const id of ['openSavedLogins', 'openSettingsLogins']) {
   $(id).addEventListener('click', () => {
     savedLoginsDialog.showModal();
@@ -2293,15 +2450,8 @@ for (const id of ['openSavedLogins', 'openSettingsLogins']) {
 $('closeSavedLogins').addEventListener('click', () => savedLoginsDialog.close());
 savedLoginsDialog.addEventListener('close', closeSavedLoginForm);
 $('savedLoginSelect').addEventListener('change', () => {
-  selectedSavedLoginId = $('savedLoginSelect').value;
+  selectSavedLogin($('savedLoginSelect').value);
   updateSavedLoginSummary();
-  localStorage.setItem('shellx.selected-saved-login', selectedSavedLoginId);
-  if (!selectedSavedLoginId) {
-    $('username').value = '';
-    $('password').value = '';
-    $('authType').value = 'interactive';
-    updateAuthForm();
-  }
 });
 $('addSavedLogin').addEventListener('click', () => { void openSavedLoginForm(); });
 $('cancelSavedLogin').addEventListener('click', closeSavedLoginForm);
@@ -2309,39 +2459,34 @@ $('saveSavedLogin').addEventListener('click', async () => {
   const name = $('savedLoginName').value.trim();
   const username = $('savedLoginUsername').value.trim();
   const password = $('savedLoginPassword').value;
-  if (!name || !username) { showToast('Enter a login name and user name.'); return; }
+  if (!name) return fieldError('savedLoginName', 'Enter a login name.');
+  if (!username) return fieldError('savedLoginUsername', 'Enter a user name.');
   const loginId = editingSavedLoginId || crypto.randomUUID();
   if (!password && !editingSavedLoginHasPassword) {
-    $('savedLoginPassword').focus();
-    showToast('Enter a password to save this login securely.');
-    return;
-  }
-  try {
-    if (password) await window.shellx.saveSavedLoginPassword(loginId, password);
-  } catch (error) {
-    showToast(`Could not save the login password: ${error.message}`);
-    return;
+    return fieldError('savedLoginPassword', 'Enter a password to save this login securely.');
   }
   const login = { id: loginId, name, username };
-  if (editingSavedLoginId) savedLogins = savedLogins.map((item) => item.id === editingSavedLoginId ? login : item);
-  else savedLogins.push(login);
+  const data = { savedLogins: editingSavedLoginId
+    ? savedLogins.map(item => item.id === loginId ? login : item)
+    : [...savedLogins, login] };
   if ($('savedLoginDefault').checked) {
-    localStorage.setItem('shellx.default-saved-login', loginId);
-    selectedSavedLoginId = loginId;
-    localStorage.setItem('shellx.selected-saved-login', loginId);
+    if (defaultSavedLoginId() !== loginId) data.defaultLoginId = data.selectedLoginId = loginId;
   } else if (defaultSavedLoginId() === loginId) {
-    localStorage.removeItem('shellx.default-saved-login');
+    data.defaultLoginId = null;
   }
-  saveSavedLogins();
-  renderSavedLogins();
-  closeSavedLoginForm();
+  const secret = password ? { group: 'login', id: loginId, password } : null;
+  if (await editLibrary(data, secret)) closeSavedLoginForm();
 });
-$('addProfile').addEventListener('click', () => { selectedFolderId = null; void openProfileForm(); });
+$('addProfile').addEventListener('click', () => {
+  selectedFolderId = null;
+  $('profileNew').querySelector('summary').focus();
+  void openProfileForm();
+});
 $('profileSearch').addEventListener('input', renderProfiles);
 enableProfileDrop($('profileRootDrop'), null);
 $('cancelProfile').addEventListener('click', closeProfileForm);
 $('closeProfileDialog').addEventListener('click', closeProfileForm);
-dismissOnBackdropClick($('profileDialog'), closeProfileForm);
+bindEditor($('profileDialog'), closeProfileForm);
 $('addFolder').addEventListener('click', () => openFolderForm());
 $('cancelFolder').addEventListener('click', closeFolderForm);
 $('saveFolder').addEventListener('click', () => {
@@ -2375,36 +2520,28 @@ $('saveProfile').addEventListener('click', async () => {
   const username = protocol === 'ssh' ? $('profileUsername').value.trim() : '';
   const authType = protocol === 'ssh' ? $('profileAuthType').value : 'interactive';
   const savedLoginId = $('profileSavedLogin').value || null;
-  if (savedLoginId && !savedLogins.some((login) => login.id === savedLoginId)) { showToast('Choose an available saved login.'); return; }
-  if (!name || !host) { showToast('Enter a profile name and host.'); return; }
-  if (!Number.isInteger(port) || port < 1 || port > 65535) { $('profilePort').focus(); showToast('Enter a valid port from 1 to 65535.'); return; }
+  if (!name) return fieldError('profileName', 'Enter a profile name.');
+  if (!validHost(host)) return fieldError('profileHost', 'Enter a host without spaces, up to 253 bytes.');
+  if (savedLoginId && !savedLogins.some(item => item.id === savedLoginId)) return fieldError('profileSavedLogin', 'Choose an available saved login.');
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return fieldError('profilePort', 'Enter a valid port from 1 to 65535.');
   const profileId = editingProfileId || crypto.randomUUID();
   const safeAuthType = profileAuthTypes.has(authType) ? authType : 'interactive';
   const shouldStorePassword = safeAuthType === 'password' && $('saveProfilePassword').checked;
   const enteredPassword = $('profilePassword').value;
-  try {
-    if (savedLoginId || protocol === 'telnet') {
-      // Retain any existing profile password if the login source is changed later.
-    } else if (safeAuthType !== 'password' || !shouldStorePassword) {
-      await window.shellx.deleteProfilePassword(profileId);
-    } else if (enteredPassword) {
-      await window.shellx.saveProfilePassword(profileId, enteredPassword);
-    } else if (!editingProfileHasPassword) {
-      showToast('Enter a password to save it securely.');
-      $('profilePassword').focus();
-      return;
+  let secret;
+  if (!savedLoginId && protocol === 'ssh') {
+    if (!shouldStorePassword && editingProfileId) {
+      secret = { group: 'profile', id: profileId, password: null };
+    } else if (shouldStorePassword && enteredPassword) {
+      secret = { group: 'profile', id: profileId, password: enteredPassword };
+    } else if (shouldStorePassword && !editingProfileHasPassword) {
+      return fieldError('profilePassword', 'Enter a password to save it securely.');
     }
-  } catch (error) {
-    showToast(`Could not save the password: ${error.message}`);
-    return;
   }
   const folderId = $('profileFolder').value || null;
   const profile = { id: profileId, name, host, port, protocol, username, authType: safeAuthType, folderId, savedLoginId, reconnectMode: $('profileReconnectMode').value, logMode: $('profileLogMode').value, logFolder: $('profileLogFolder').value };
-  if (editingProfileId) profiles = profiles.map((item) => item.id === editingProfileId ? profile : item);
-  else profiles.push(profile);
-  saveProfiles();
-  renderProfiles();
-  closeProfileForm();
+  const next = editingProfileId ? profiles.map(item => item.id === profileId ? profile : item) : [...profiles, profile];
+  if (await editLibrary({ profiles: next }, secret)) closeProfileForm();
 });
 $('addCommand').addEventListener('click', () => openCommandForm());
 $('commandSearch').addEventListener('input', renderCommandManager);
@@ -2424,31 +2561,33 @@ $('saveCommandFolder').addEventListener('click', () => {
 });
 $('cancelCommand').addEventListener('click', closeCommandForm);
 $('closeCommandDialog').addEventListener('click', closeCommandForm);
-dismissOnBackdropClick($('commandDialog'), closeCommandForm);
-document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape') return;
-  if (!$('profileDialog').classList.contains('hidden')) closeProfileForm();
-  if (!$('commandDialog').classList.contains('hidden')) closeCommandForm();
-});
+bindEditor($('commandDialog'), closeCommandForm);
 $('saveCommand').addEventListener('click', () => {
   const name = $('commandName').value.trim();
   const command = $('commandText').value.trim();
   const folderId = $('commandFolder').value || null;
-  if (!name || !command) { showToast('Enter a name and a command.'); return; }
-  if (editingCommandId) {
-    commands = commands.map((item) => item.id === editingCommandId ? { ...item, name, command, folderId } : item);
-  } else {
-    commands.push({ id: crypto.randomUUID(), name, command, folderId });
+  if (!name) return fieldError('commandName', 'Enter a command name.');
+  if (!command) return fieldError('commandText', 'Enter a command.');
+  const next = editingCommandId
+    ? commands.map(item => item.id === editingCommandId ? { ...item, name, command, folderId } : item)
+    : [...commands, { id: crypto.randomUUID(), name, command, folderId }];
+  try {
+    saveCommands(next);
+  } catch (error) {
+    $('commandError').textContent = 'Could not save this command. ' + error.message;
+    $('commandError').scrollIntoView({ block: 'nearest' });
+    return;
   }
-  saveCommands();
+  commands = next;
   renderCommandManager();
   closeCommandForm();
 });
-function backupSnapshot() {
+function backupSnapshot(options) {
+  if (libraryBusy) throw new Error('Wait for the current edit to finish.');
   return normalizeLocalBackup({
     version: 1, profiles, profileFolders: folders, commands, commandFolders, savedLogins,
     defaultLoginId: defaultSavedLoginId() || null
-  });
+  }, options);
 }
 
 function commitBackup(data) {
@@ -2466,7 +2605,7 @@ function commitBackup(data) {
 
 setupBackupUI({
   snapshot: backupSnapshot, validate: validateBackup, merge: mergeBackup,
-  commit: commitBackup, api: window.shellx, onError: showToast
+  commit: commitBackup, api: window.shellx, setImporting: value => { libraryBusy = value; }
 });
 restoreRailOrder();
 enableRailReorder();
@@ -2478,19 +2617,30 @@ renderCommandManager();
 renderProfiles();
 renderSavedLogins();
 updateSplitViewButton();
-updateSendToAllButton();
 updateCloseAllButton();
 updateMaximizeButton(false);
 updateManagerPanel();
 
 $('chooseKey').addEventListener('click', async () => {
   try {
-    selectedKey = await window.shellx.selectPrivateKey();
-    if (!selectedKey) return;
+    const pending = pendingProfileConnection;
+    const key = await window.shellx.selectPrivateKey();
+    if (!key) return;
+    if (pending !== pendingProfileConnection || !$('connectionOptions').open || $('authType').value !== 'key') {
+      releaseUnusedKey(key.id);
+      return;
+    }
+    const previous = selectedKey;
+    selectedKey = key;
+    releaseUnusedKey(previous?.id);
+    $('passphrase').value = '';
     $('keyName').textContent = selectedKey.name;
     updateAuthForm();
-    showToast(`Selected key: ${selectedKey.name}`);
-  } catch (error) { showToast(error.message); }
+    clearFieldError($('connectionOptions'));
+    $('passphrase').focus();
+  } catch (error) {
+    if ($('connectionOptions').open) fieldError('chooseKey', error.message);
+  }
 });
 
 function displayGlobalLogging(enabled) {
@@ -2512,7 +2662,10 @@ async function browseLogFolder(field) {
     if (!folder) return;
     $(field).value = folder;
     if (field === 'defaultLogFolder') localStorage.setItem('shellx.defaultLogFolder', folder);
-  } catch (error) { showToast(error.message); }
+  } catch (error) {
+    if (field === 'profileLogFolder' && $('profileDialog').open) libraryError(error.message);
+    else showToast(error.message);
+  }
 }
 $('browseDefaultLog').onclick = () => browseLogFolder('defaultLogFolder');
 $('browseProfileLog').onclick = () => browseLogFolder('profileLogFolder');
@@ -2551,6 +2704,7 @@ window.shellx.onSessionEvent((event) => {
     return;
   }
   if (['closed','error','connected'].includes(event.type)) {
+    session.starting = false;
     closeHostTrust(session.id);
     session.pane.querySelector('.ssh-auth')?.remove();
   }
@@ -2562,13 +2716,14 @@ window.shellx.onSessionEvent((event) => {
   if (event.type === 'connected') {
     if (!['serial','local'].includes(session.protocol)) {
       recentHosts = [session.host, ...recentHosts.filter(h => h.toLowerCase() !== session.host.toLowerCase())].slice(0,40);
-      localStorage.setItem('shellx.recentHosts', JSON.stringify(recentHosts));
+      try { localStorage.setItem('shellx.recentHosts', JSON.stringify(recentHosts)); }
+      catch { showToast('Connected, but the recent host list could not be saved.'); }
     }
     session.authPrompt = null;
     session.status = 'connected';
+    session.sentSize = null;
     setLoggingState(session, Boolean(event.logPath), event.logPath);
     session.username = event.username || session.connectionRequest?.username || '';
-    session.tab.querySelector('.tab-label').textContent = session.profileName || event.host;
     session.statusText = `Connected to ${event.host}`;
     session.tab.classList.remove('error');
     session.tab.classList.add('connected');
@@ -2608,7 +2763,7 @@ window.shellx.onSessionEvent((event) => {
   }
   if (event.type === 'error') {
     if (session.reconnecting) return;
-    const wasConnected = session.status === 'connected';
+    if (session.status === 'error') return;
     session.status = 'error';
     session.authPrompt = null;
     session.statusText = event.message;
@@ -2622,7 +2777,7 @@ window.shellx.onSessionEvent((event) => {
       session.terminal.writeln('\x1b[33mLogging stopped for this connection.\x1b[0m');
     }
     if (event.reconnectable && automaticReconnectEnabled(session)) scheduleReconnect(session);
-    else if (wasConnected) showRestartHint(session);
+    else showRestartHint(session);
   }
   if (event.type === 'closed') {
     if (session.reconnecting) return;

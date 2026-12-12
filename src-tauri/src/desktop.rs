@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     path::PathBuf,
     sync::Mutex,
 };
@@ -9,7 +9,7 @@ use uuid::Uuid;
 #[derive(Default)]
 pub struct Desktop {
     pub keys: Mutex<HashMap<String, PathBuf>>,
-    pub logs: Mutex<HashSet<PathBuf>>,
+    pub logs: Mutex<HashMap<String, PathBuf>>,
     pub trust: tokio::sync::Mutex<()>,
 }
 pub fn legacy_host(endpoint: &str) -> anyhow::Result<Option<String>> {
@@ -40,6 +40,11 @@ pub async fn pick_key(state: State<'_, Desktop>) -> Result<Value, String> {
         .insert(id.clone(), file.path().into());
     Ok(json!({"id":id,"name":file.file_name()}))
 }
+#[tauri::command]
+pub fn release_key(state: State<Desktop>, id: String) {
+    state.keys.lock().unwrap().remove(&id);
+}
+
 #[tauri::command]
 pub async fn save_terminal_output(name: String, text: String) -> Result<bool, String> {
     let filename = if name.starts_with("ShellX-")
@@ -79,6 +84,25 @@ pub fn clipboard_write(text: String) -> Result<(), String> {
         .and_then(|mut c| c.set_text(text))
         .map_err(|e| e.to_string())
 }
+pub fn credential_key(group: &str, id: &str) -> anyhow::Result<String> {
+    anyhow::ensure!(
+        matches!(group, "profile" | "login")
+            && (1..=128).contains(&id.len())
+            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
+        "Invalid credential ID."
+    );
+    if Uuid::parse_str(id).is_ok() {
+        return Ok(format!("{group}:{id}"));
+    }
+    // Keep legacy references stable and distinct even on case-insensitive vaults.
+    let encoded: String = id.bytes().map(|b| format!("{b:02x}")).collect();
+    Ok(format!("{group}:legacy:{encoded}"))
+}
+
+pub fn credential_entry(group: &str, id: &str) -> anyhow::Result<keyring::Entry> {
+    Ok(keyring::Entry::new("ShellX", &credential_key(group, id)?)?)
+}
+
 #[tauri::command]
 pub fn secret(
     group: String,
@@ -86,11 +110,7 @@ pub fn secret(
     action: String,
     password: Option<String>,
 ) -> Result<Value, String> {
-    if !["profile", "login"].contains(&group.as_str()) || Uuid::parse_str(&id).is_err() {
-        return Err("Invalid credential ID.".into());
-    }
-    let entry =
-        keyring::Entry::new("ShellX", &format!("{group}:{id}")).map_err(|e| e.to_string())?;
+    let entry = credential_entry(&group, &id).map_err(|e| e.to_string())?;
     match action.as_str() {
         "get" => match entry.get_password() {
             Ok(v) => Ok(json!(v)),
@@ -125,7 +145,7 @@ pub fn open_downloads() -> Result<(), String> {
 
 #[tauri::command]
 pub fn open_log_folder(state: State<Desktop>, path: PathBuf) -> Result<(), String> {
-    if !state.logs.lock().unwrap().contains(&path) {
+    if !state.logs.lock().unwrap().values().any(|known| known == &path) {
         return Err("Unknown log.".into());
     }
     let folder = path.parent().ok_or("Invalid log path.")?;

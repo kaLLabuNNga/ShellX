@@ -6,21 +6,386 @@ const fs = require('node:fs/promises');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
-const { setTimeout: delay } = require('node:timers/promises');
 const { Server, AgentProtocol, utils } = require('ssh2');
 
-async function listen(server) {
-  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
-  return server.address().port;
+const { attachWebView, listen, until } = require('./webview.cjs');
+
+async function testEditorsAndLayouts(evaluate, send, reload) {
+  async function press(key, code, modifiers = 0) {
+    for (const type of ['rawKeyDown', 'keyUp']) {
+      await send('Input.dispatchKeyEvent', {type, key, code:key, windowsVirtualKeyCode:code, modifiers});
+    }
+  }
+  async function checkTabCycle(first, last) {
+    await evaluate(`el('${last}').focus()`);
+    await press('Tab', 9);
+    assert.equal(await evaluate('document.activeElement.id'), first);
+    await press('Tab', 9, 8);
+    assert.equal(await evaluate('document.activeElement.id'), last);
+  }
+  await evaluate(`
+    window.el = id => document.getElementById(id);
+    window.click = id => { el(id).focus(); el(id).click(); };
+    window.hasError = id => {
+      const field = el(id);
+      const message = el(field.getAttribute('aria-describedby'));
+      return document.activeElement === field && field.getAttribute('aria-invalid') === 'true'
+        && message?.checkVisibility() && message.closest('dialog:modal') === field.closest('dialog:modal');
+    };
+    click('openConnectionOptions');
+  `);
+  await checkTabCycle('closeConnectionOptions', 'saveOptions');
+  await evaluate("click('openSavedLogins'); click('addSavedLogin'); click('saveSavedLogin')");
+  assert.ok(await evaluate("hasError('savedLoginName')"));
+  await checkTabCycle('closeSavedLogins', 'saveSavedLogin');
+  await press('Escape', 27);
+  assert.ok(await evaluate("el('connectionOptions').matches(':modal') && document.activeElement === el('openSavedLogins')"));
+  await evaluate("el('port').value = 65536; click('saveOptions')");
+  assert.ok(await evaluate("hasError('port')"));
+  await evaluate("el('port').value = 22; el('port').dispatchEvent(new Event('input',{bubbles:true}))");
+  assert.ok(await evaluate("!el('port').hasAttribute('aria-invalid') && !el('connectionOptions').querySelector('.field-error')"));
+  await press('Escape', 27);
+  assert.equal(await evaluate('document.activeElement.id'), 'openConnectionOptions');
+
+  await evaluate("el('profileNew').open = true; click('addProfile'); click('saveProfile')");
+  assert.ok(await evaluate("hasError('profileName')"));
+  await checkTabCycle('closeProfileDialog', 'saveProfile');
+  await press('Escape', 27);
+  assert.ok(await evaluate("document.activeElement.matches('#profileNew summary')"));
+  await evaluate("click('openCommands'); click('addCommand'); el('commandName').value = 'Test'; click('saveCommand')");
+  assert.ok(await evaluate("hasError('commandText')"));
+  await checkTabCycle('closeCommandDialog', 'saveCommand');
+  await evaluate(`(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => { throw Error('Fixture quota'); };
+    try { el('commandText').value = 'test'; click('saveCommand'); }
+    finally { Storage.prototype.setItem = setItem; }
+  })()`);
+  assert.ok(await evaluate("el('commandError').checkVisibility() && !document.querySelector('.command-send')"));
+  await press('Escape', 27);
+  assert.equal(await evaluate('document.activeElement.id'), 'addCommand');
+
+  await evaluate(`
+    click('openSessions');
+    window.shellx.connect = async request => window.__TAURI__.event.emit('session-event', {...request,type:'connected'});
+    window.shellx.disconnect = async () => true;
+    for (let n = 1; n <= 9; n++) {
+      el('host').value = 'router-' + n;
+      click('quickConnect');
+    }
+  `);
+  await until(() => evaluate("document.querySelectorAll('.tab.connected').length === 9"), 'nine layout sessions');
+  await evaluate(`
+    window.panes = () => [...document.querySelectorAll('.terminal-pane.active')]
+      .sort((a,b) => a.style.order - b.style.order)
+      .map(p => p.querySelector('.pane-footer > button')?.title);
+    window.layout = selector => document.querySelector(selector).click();
+    click('sendToAll');
+  `);
+  for (const count of [2, 'stacked', 3, 4, 5, 6, 7, 8, 2]) {
+    const selector = count === 'stacked' ? '[data-stacked]' : '[data-split-count="' + count + '"]';
+    const before = await evaluate(`layout('${selector}'); panes()`);
+    assert.equal(before.length, Number(count) || 2);
+    assert.equal(await evaluate("getComputedStyle(el('toast')).bottom"), '68px');
+    const changed = await evaluate(`(() => {
+      const index = Number(document.querySelector('.terminal-pane.current').style.order);
+      const tabs = [...document.querySelectorAll('.tab')];
+      const hidden = [...document.querySelectorAll('.terminal-pane')].findIndex(pane => !pane.classList.contains('active'));
+      tabs[hidden].click();
+      return { index, hidden, slots:panes(), stacked:el('terminals').classList.contains('stacked') };
+    })()`);
+    assert.equal(changed.stacked, count === 'stacked');
+    before[changed.index] = '#' + (changed.hidden + 1) + ' SSH router-' + (changed.hidden + 1) + ':22';
+    assert.deepEqual(changed.slots, before);
+    assert.equal(new Set(changed.slots).size, before.length);
+  }
+  // Opening the target picker in the same frame as a tab switch must keep focus.
+  assert.ok(await evaluate(`new Promise(resolve => {
+    document.querySelector('.tab.active').click();
+    click('sendToAllTargets');
+    const target = el('sendTargetList').querySelector('input');
+    target.focus();
+    requestAnimationFrame(() => resolve(document.activeElement === target && !el('sendTargetPanel').hidden));
+  })`), 'pending tab focus must not steal focus from the Send to All picker');
+  await press('Escape', 27);
+  const slots = await evaluate('panes()');
+  await evaluate("document.querySelector('.current .pane-footer > button').click()");
+  await press('ArrowDown', 40);
+  await press('Escape', 27);
+  assert.ok(await evaluate("document.activeElement.matches('.current .pane-footer > button') && !document.querySelector('.pane-options')"));
+  await evaluate(`document.querySelector('.current .pane-footer > button').click();
+    [...document.querySelectorAll('.pane-options button')].find(b => b.title === panes()[1]).click()`);
+  assert.deepEqual(await evaluate('panes()'), slots.reverse());
+  // A tab already on screen only changes focus. Its replacement belongs on the same side.
+  await evaluate(`document.querySelectorAll('.tab')[Number(panes()[1].split(' ')[0].slice(1)) - 1].click()`);
+  assert.deepEqual(await evaluate('panes()'), slots);
+  await evaluate(`document.querySelector('.tab.active .tab-close').click()`);
+  const afterClose = await evaluate('panes()');
+  assert.equal(afterClose[0], slots[0]);
+  assert.ok(afterClose[1] && !slots.includes(afterClose[1]));
+  await evaluate("layout('[data-split-count=\"1\"]'); click('closeAllSessions'); localStorage.removeItem('shellx.recentHosts')");
+  assert.equal(await evaluate("getComputedStyle(el('toast')).bottom"), '42px');
+  await reload();
+  console.log('Modal focus, inline validation, command save failure and all split layouts passed.');
 }
 
-async function until(get, label) {
-  for (let i = 0; i < 200; i++) {
-    const value = await get();
-    if (value) return value;
-    await delay(100);
+async function testLibraryAndRouting(evaluate, reload) {
+  await evaluate(`(() => {
+    const profiles = [22, 23].map(port => ({id:'device-' + port, name:'Core', host:'router', port, folderId:'lab'}));
+    profiles.push({id:'broken', name:'Repair me', host:'bad host', port:22});
+    localStorage.setItem('shellx.profiles', JSON.stringify(profiles));
+    localStorage.setItem('shellx.profile-folders', JSON.stringify([{id:'lab', name:'Lab', parentId:null}]));
+    localStorage.setItem('shellx.commands', JSON.stringify([{id:'cmd',name:'Version',command:'show version'}]));
+  })()`);
+  await reload();
+  await evaluate(`(() => {
+    window.el = id => document.getElementById(id);
+    window.click = id => el(id).click();
+    window.exportsSeen = [];
+    window.importsSeen = [];
+    window.opened = [];
+    window.writes = [];
+    const start = request => new Promise(resolve => opened.push({request,resolve}));
+    Object.assign(window.shellx, {
+      backupExport: async (data, password) => { exportsSeen.push({data,encrypted:!!password}); return true; },
+      backupOpen: async () => ({token:'fixture', encrypted:false}),
+      backupPreview: async () => {
+        const data = structuredClone(exportsSeen[0].data);
+        data.profiles[0].host = 'new-router';
+        data.profiles[2].host = 'repaired';
+        return data;
+      },
+      backupApply: async (...args) => importsSeen.push(args),
+      backupFinish: async () => {},
+      getProfilePassword: async () => 'fixture',
+      deleteProfilePassword: async () => { throw Error('Vault unavailable'); },
+      connect: start, connectLocal: start, disconnect: async () => true,
+      write: async id => { writes.push(id); return id !== opened[0].request.sessionId; }
+    });
+    click('addProfile');
+    el('profileName').value = 'Invalid';
+    el('profileHost').value = 'bad host';
+    click('saveProfile');
+  })()`);
+  assert.ok(await evaluate(`el('profileHostError').checkVisibility() && JSON.parse(localStorage.getItem('shellx.profiles')).length === 3`));
+  await evaluate(`click('cancelProfile'); document.querySelector('[data-profile-id="broken"] .delete').click()`);
+  await until(() => evaluate(`el('toast').textContent.includes('Vault unavailable')`), 'delete error');
+  assert.ok(await evaluate(`!!document.querySelector('[data-profile-id="broken"]') && JSON.parse(localStorage.getItem('shellx.profiles')).length === 3`));
+  for (const encrypted of [false,true]) {
+    await evaluate(`click('openBackupExport')`);
+    assert.ok(await evaluate(`el('backupWarning').textContent.includes('Repair me') && !el('backupApprove').checked`));
+    if (encrypted) await evaluate(`click('backupEncrypted'); el('backupPassword').value = el('backupConfirm').value = 'fixture'`);
+    await evaluate(`click('backupApprove'); click('backupSubmit')`);
+    await until(() => evaluate(`el('backupSubmit').textContent === 'Done'`), 'recovery export');
+    assert.ok(await evaluate(`exportsSeen.at(-1).data.profiles.length === 3 && exportsSeen.at(-1).encrypted === ${encrypted}`));
+    await evaluate(`click('backupSubmit')`);
   }
-  throw new Error('Timed out waiting for ' + label);
+  await evaluate(`click('openBackupImport')`);
+  await until(() => evaluate(`el('backupSubmit').textContent === 'Import'`), 'import preview');
+  await evaluate(`click('backupApprove'); click('backupUpdate'); click('backupSubmit')`);
+  assert.ok(await evaluate(`!importsSeen.length && !el('backupApprove').checked && el('backupChanges').textContent.includes('new-router') && !!el('backupError').textContent`));
+  await evaluate(`click('backupApprove'); click('backupSubmit')`);
+  await until(() => evaluate(`el('backupSubmit').textContent === 'Done'`), 'approved restore');
+  assert.ok(await evaluate(`importsSeen.length === 1 && JSON.parse(localStorage.getItem('shellx.profiles'))[2].host === 'repaired'`));
+  await evaluate(`click('backupSubmit'); document.querySelector('#profileList .folder-item').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+    [...document.querySelectorAll('.manager-context-menu button')].find(b => b.textContent.includes('Open all sessions')).click()`);
+  await until(() => evaluate('opened.length === 2'), 'parallel folder launch while both promises are pending');
+  await evaluate(`window.connected = index => {
+    const request = opened[index].request;
+    return window.__TAURI__.event.emit('session-event', {...request, type:'connected'});
+  }; connected(1)`);
+  await evaluate('connected(0)');
+  await until(() => evaluate(`document.querySelectorAll('.tab.connected').length === 2`), 'parallel connections');
+  await evaluate(`click('sendToAll'); click('sendToAllTargets'); el('sendTargetList').lastElementChild.querySelector('input').click()`);
+  assert.ok(await evaluate(`el('commandTargets').textContent.includes('new-router:22') && !el('commandTargets').textContent.includes('router:23')`));
+  await evaluate(`document.querySelector('.command-send').click()`);
+  await until(() => evaluate(`el('commandFailure').textContent.includes('new-router:22')`), 'failed recipient');
+  assert.ok(await evaluate('writes.length === 1 && writes[0] === opened[0].request.sessionId'));
+  await evaluate(`click('openLocal')`);
+  await until(() => evaluate('opened.length === 3'), 'local session');
+  await evaluate('connected(2)');
+  await until(() => evaluate(`el('commandTargets').textContent.includes('PowerShell (local only)')`), 'local destination');
+  await evaluate(`document.querySelector('.command-send').click()`);
+  assert.ok(await evaluate(`writes.length === 2 && writes[1] === opened[2].request.sessionId && !document.querySelector('.send-target-tab')`));
+  await evaluate(`click('closeAllSessions'); opened.forEach(item => item.resolve())`);
+  assert.ok(await evaluate(`el('sendToAll').getAttribute('aria-pressed') === 'false' && !document.querySelector('.tab')`));
+  await evaluate(`(() => {
+    window.fixturePassword = null;
+    window.shellx.getSavedLoginPassword = async () => fixturePassword;
+    window.shellx.saveSavedLoginPassword = async (_, pw) => { fixturePassword = pw; return true; };
+    window.shellx.deleteSavedLoginPassword = async () => { fixturePassword = null; return true; };
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key === 'shellx.selected-saved-login') throw Error('Fixture quota');
+      original.call(this, key, value);
+    };
+    window.restoreStorage = () => { Storage.prototype.setItem = original; };
+    click('openSettingsLogins'); click('addSavedLogin');
+    el('savedLoginName').value = 'Test';
+    el('savedLoginUsername').value = 'user';
+    el('savedLoginPassword').value = 'test-secret';
+    click('savedLoginDefault'); click('saveSavedLogin');
+  })()`);
+  await until(() => evaluate(`el('savedLoginError').textContent.includes('Fixture quota') && el('savedLoginError').checkVisibility()`), 'visible storage error');
+  assert.ok(await evaluate(`fixturePassword === null && !el('savedLoginList').children.length && !localStorage.getItem('shellx.default-saved-login')`));
+  await evaluate(`restoreStorage(); click('saveSavedLogin')`);
+  await until(() => evaluate(`el('savedLoginList').children.length === 1 && fixturePassword === 'test-secret'`), 'retry login save');
+  await evaluate(`el('savedLoginList').querySelector('.delete').click()`);
+  await until(() => evaluate(`!el('savedLoginList').children.length && !fixturePassword && !el('savedLoginSelect').value`), 'login removal');
+  await evaluate(`click('closeSavedLogins'); localStorage.removeItem('shellx.saved-logins'); localStorage.removeItem('shellx.selected-saved-login')`);
+  await evaluate(`for (const key of ['profiles','profile-folders','commands','command-folders','recentHosts']) localStorage.removeItem('shellx.'+key)`);
+  await reload();
+  console.log('Host validation, recovery backups, approval, vault errors, parallel launch and command routing passed.');
+}
+
+async function testLoginIsolation(evaluate, send, sshPort, attempts) {
+  const reload = async () => {
+    await evaluate('window.beforeReload = true; setTimeout(() => location.reload(), 0); true');
+    await until(async () => {
+      try { return await evaluate('!window.beforeReload && !!document.querySelector("#openTerminalSettings")?.onclick'); }
+      catch { return false; }
+    }, 'login fixture reload');
+  };
+  await testEditorsAndLayouts(evaluate, send, reload);
+  await testLibraryAndRouting(evaluate, reload);
+  await evaluate(`(() => {
+    const id = crypto.randomUUID();
+    localStorage.setItem('shellx.saved-logins', JSON.stringify([{id, name:'Fixture', username:'test'}]));
+    localStorage.setItem('shellx.default-saved-login', id);
+    localStorage.setItem('shellx.selected-saved-login', '');
+    localStorage.setItem('shellx.profiles', JSON.stringify([{
+      id:crypto.randomUUID(), host:'profile.invalid', name:'Fixture', protocol:'ssh',
+      username:'profile-user', port:2222, authType:'password'
+    }]));
+  })()`);
+  await reload();
+  assert.equal(await evaluate('document.querySelector("#savedLoginSelect").value'), '', 'No saved login survives reload');
+  await evaluate(`(() => {
+    window.requests = [];
+    window.testPassword = 'first';
+    window.shellx.getProfilePassword = async () => window.testPassword;
+    window.shellx.getSavedLoginPassword = async () => { throw Error('Unexpected login lookup'); };
+    window.shellx.connect = async request => { requests.push(request); throw Error('Fixture failure'); };
+    document.querySelector('.profile-connect').click();
+  })()`);
+  const failed = n => until(() => evaluate('requests.length === ' + n + ' && !!document.querySelector(".tab.active.error")'), 'failed fixture ' + n);
+  await failed(1);
+  assert.ok(await evaluate(`requests[0].password === 'first' && !document.querySelector('#password').value`));
+  await evaluate(`window.testPassword = 'second'; document.querySelector('.tab.active .tab-reconnect').click()`);
+  await failed(2);
+  assert.ok(await evaluate("requests[1].password === 'second'"));
+  await evaluate(`(() => {
+    window.testPassword = 'third';
+    document.querySelector('.tab.active').dispatchEvent(new MouseEvent('contextmenu', {bubbles:true,cancelable:true}));
+    [...document.querySelectorAll('.manager-context-menu button')].find(b => b.textContent === 'Duplicate session').click();
+  })()`);
+  await failed(3);
+  assert.ok(await evaluate("requests[2].password === 'third' && requests[2].sessionId !== requests[1].sessionId"));
+  await evaluate(`document.querySelector('#host').value = 'next.invalid'; document.querySelector('#quickConnect').click()`);
+  await failed(4);
+  assert.ok(await evaluate(`requests[3].host === 'next.invalid' && !requests[3].password && !requests[3].username &&
+    requests[3].authType === 'interactive' && requests[3].port === 22`), 'quick connect is independent of the profile');
+
+  await evaluate(`document.querySelector('#host').value = 'manual.invalid';
+    document.querySelector('#authType').value = 'password';
+    document.querySelector('#password').value = 'manual';
+    document.querySelector('#quickConnect').click()`);
+  await failed(5);
+  await evaluate('document.querySelector(".tab.active .tab-reconnect").click()');
+  await failed(6);
+  assert.ok(await evaluate(`requests[4].password === 'manual' && requests[5].authType === 'password' &&
+    !requests[5].password && !document.querySelector('#password').value`), 'manual password is single-use');
+
+  await evaluate(`window.released = [];
+    window.shellx.releaseKey = async id => released.push(id);
+    window.shellx.selectPrivateKey = async () => ({id:'fixture-key', name:'fixture.pem'});
+    document.querySelector('#openConnectionOptions').click();
+    document.querySelector('#authType').value = 'key';
+    document.querySelector('#authType').dispatchEvent(new Event('change'));
+    document.querySelector('#chooseKey').click()`);
+  await until(() => evaluate('document.querySelector("#passphrase").checkVisibility()'), 'key passphrase');
+  await evaluate(`document.querySelector('#passphrase').value = 'manual-key';
+    document.querySelector('#saveOptions').click();
+    document.querySelector('#host').value = 'key.invalid';
+    document.querySelector('#quickConnect').click()`);
+  await failed(7);
+  await evaluate('document.querySelector(".tab.active .tab-reconnect").click()');
+  await failed(8);
+  assert.ok(await evaluate(`requests[6].passphrase === 'manual-key' && !requests[7].passphrase &&
+    requests[7].promptPassphrase && requests[7].keyId === 'fixture-key' && !document.querySelector('#passphrase').value`),
+    'key retry prompts again without storing the passphrase');
+  await evaluate(`document.querySelector('.tab.active').dispatchEvent(new MouseEvent('contextmenu', {bubbles:true,cancelable:true}));
+    [...document.querySelectorAll('.manager-context-menu button')].find(b => b.textContent === 'Duplicate session').click()`);
+  await failed(9);
+  await evaluate(`document.querySelector('.tab.active .tab-close').click()`);
+  assert.deepEqual(await evaluate('released'), [], 'original tab still needs its key');
+  await evaluate(`document.querySelector('#closeAllSessions').click()`);
+  assert.deepEqual(await evaluate('released'), ['fixture-key'], 'last tab releases the selected key');
+
+  // Force the event to arrive before the first connect promise settles.
+  await evaluate(`(() => {
+    window.pending = [];
+    window.shellx.connect = request => new Promise((resolve, reject) => pending.push({request, reject}));
+    window.tryQuick = () => {
+      document.querySelector('#host').value = 'pending.invalid';
+      document.querySelector('#quickConnect').click();
+    };
+    tryQuick();
+  })()`);
+  await until(() => evaluate('pending.length === 1'), 'pending login');
+  await evaluate(`window.__TAURI__.event.emit('session-event', {
+    sessionId: pending[0].request.sessionId, type:'error', message:'Authentication cancelled.'
+  })`);
+  await until(() => evaluate('!!document.querySelector(".tab.active.error")'), 'early cancellation event');
+  await evaluate('tryQuick()');
+  await until(() => evaluate('pending.length === 2'), 'next login after cancellation');
+  await evaluate('pending[0].reject(Error("late completion"))');
+  await evaluate('tryQuick()');
+  assert.equal(await evaluate('pending.length'), 2, 'late completion cannot clear a different pending login');
+  await evaluate('pending[1].reject(Error("fixture finished"))');
+  await evaluate(`for (const key of ['profiles','saved-logins','default-saved-login','selected-saved-login']) localStorage.removeItem('shellx.'+key)`);
+  await reload();
+
+  // Use the real SSH transport. Cancelling either terminal prompt must not submit an answer.
+  await evaluate(`(async () => {
+    window.promptCount = 0;
+    window.stopPrompts = await window.__TAURI__.event.listen('session-event', ({payload}) => {
+      if (payload.type === 'auth-prompt') window.promptCount++;
+    });
+  })()`);
+  for (const [index, username] of ['', 'fixture'].entries()) {
+    await evaluate(`document.querySelector('#host').value = '127.0.0.1';
+      document.querySelector('#port').value = ${sshPort};
+      document.querySelector('#username').value = '${username}';
+      document.querySelector('#quickConnect').click()`);
+    await until(async () => {
+      const state = await evaluate(`({
+        count: window.promptCount,
+        focused: document.activeElement.matches('.xterm-helper-textarea'),
+        status: document.querySelector('.tab.active')?.dataset.status,
+        trust: document.querySelector('#hostTrust').open
+      })`);
+      if (state.trust || state.status === 'error') throw Error('Unexpected SSH prompt state: ' + JSON.stringify(state));
+      return state.count === index + 1 && state.focused;
+    }, 'SSH ' + (username ? 'password' : 'username') + ' prompt');
+    if (!index) {
+      await evaluate(`document.querySelector('#openLocal').click()`);
+      await until(() => evaluate(`!!document.querySelector('.tab.active.connected') && !!document.querySelector('.tab[data-status="authenticating"]')`), 'PowerShell beside pending SSH');
+      await evaluate(`document.querySelector('.tab.active .tab-close').click()`);
+      await until(() => evaluate(`document.activeElement.matches('.xterm-helper-textarea')`), 'return to SSH');
+    }
+    const before = attempts();
+    await send('Input.insertText', {text:'partial'});
+    for (const type of ['rawKeyDown', 'keyUp']) {
+      await send('Input.dispatchKeyEvent', {type, key:'c', code:'KeyC', windowsVirtualKeyCode:67, modifiers:2});
+    }
+    await until(() => evaluate('!!document.querySelector(".tab.active.error")'), 'SSH cancellation');
+    assert.equal(attempts(), before, 'Ctrl+C must not send a partial answer');
+    await evaluate('document.querySelector(".tab.active .tab-close").click()');
+  }
+  await evaluate('window.stopPrompts()');
+  await reload();
+  console.log('Login selection, profile isolation, password refresh and Ctrl+C cancellation passed.');
 }
 
 async function test() {
@@ -97,36 +462,10 @@ async function test() {
       env: { ...process.env, APPDATA: temp, SSH_AUTH_SOCK: agentSocket, WEBVIEW2_USER_DATA_FOLDER: path.join(temp, 'wv'),
         WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-address=127.0.0.1 --remote-debugging-port=' + debugPort }
     });
-    const target = await until(async () => {
-      if (child.exitCode !== null) throw new Error('Application exited: ' + child.exitCode);
-      try { return (await (await fetch('http://127.0.0.1:' + debugPort + '/json/list')).json()).find(p => p.type === 'page' && p.url.includes('tauri.localhost')); }
-      catch { return false; }
-    }, 'WebView');
-    ws = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-    let sequence = 0;
-    const pending = new Map();
-    ws.onmessage = ({ data }) => {
-      const msg = JSON.parse(data);
-      pending.get(msg.id)?.(msg);
-      pending.delete(msg.id);
-    };
-    async function send(method, params) {
-      const id = ++sequence;
-      const timer = AbortSignal.timeout(15000);
-      const response = await new Promise((resolve, reject) => {
-        timer.addEventListener('abort', () => reject(new Error('WebView operation timed out')), { once: true });
-        pending.set(id, resolve);
-        ws.send(JSON.stringify({ id, method, params }));
-      });
-      if (response.error || response.result.exceptionDetails) throw new Error(response.result?.exceptionDetails?.exception?.description || 'WebView evaluation failed');
-      return response.result;
-    }
-    async function evaluate(expression) {
-      const result = await send('Runtime.evaluate', {expression, awaitPromise:true, returnByValue:true});
-      return result.result.value;
-    }
-    await until(() => evaluate('Boolean(window.shellx && document.querySelector("#openTerminalSettings")?.onclick)'), 'ShellX UI');
+    const view = await attachWebView(child, debugPort);
+    ws = view.ws;
+    const { evaluate, send } = view;
+    await testLoginIsolation(evaluate, send, sshPort, () => authAttempts);
     assert.ok(await evaluate(`(() => {
       const settings = document.querySelector('#settingsDialog');
       const panelTitle = document.querySelector('#managerTitle').textContent;
@@ -284,6 +623,17 @@ async function test() {
     assert.equal(await evaluate('window.shellx.connect('+JSON.stringify(legacyRequest)+').then(()=>true,e=>String(e))'), true);
     await evaluate('window.shellx.disconnect('+JSON.stringify(legacyRequest.sessionId)+')');
     assert.equal(negotiated.at(-1), 'diffie-hellman-group14-sha1');
+    const loginRequest = {sessionId:randomUUID(), host:'127.0.0.1', port:telnetPort, username:'fixture', password};
+    await evaluate('window.shellx.connectTelnet(' + JSON.stringify(loginRequest) + ')');
+    const loginSocket = await until(() => telnetClients.at(-1), 'Telnet login socket');
+    let replies = '';
+    loginSocket.on('data', data => { replies += data.toString(); });
+    loginSocket.write('Username: ');
+    await until(() => replies === 'fixture\r\n', 'Telnet username');
+    loginSocket.write('\r\nPassword: ');
+    await until(() => replies === 'fixture\r\n' + password + '\r\n', 'Telnet password');
+    await evaluate('window.shellx.disconnect(' + JSON.stringify(loginRequest.sessionId) + ')');
+    console.log('Telnet login answered the username and password prompts.');
     for (const [protocol, port, trigger] of [['ssh', sshPort, 'enter'], ['telnet', telnetPort, 'button'], ['telnet', telnetPort, 'profile']]) {
       if (trigger === 'button') {
         await evaluate('document.querySelector("#autoLogEnabled").click();true');
@@ -443,6 +793,22 @@ async function test() {
     await evaluate('document.querySelector(".manager-context-menu button").click();true');
     await until(() => evaluate('document.querySelectorAll("#tabList .tab.connected").length === 2'), 'nested folder connections');
     assert.ok(await evaluate(`(() => {
+      const search = document.querySelector('#profileSearch');
+      search.value = 'Child';
+      search.dispatchEvent(new Event('input'));
+      const row = document.querySelector('#profileList [data-profile-id]');
+      const activeRow = document.querySelector('#sessionList .manager-session');
+      const [parent, child] = document.querySelectorAll('#tabList .tab');
+      parent.click();
+      if (row.classList.contains('current')) return false;
+      child.click();
+      const stable = row.isConnected && row.classList.contains('current') && activeRow.isConnected &&
+        search.value === 'Child' && document.querySelectorAll('#profileList .folder-item').length === 2;
+      search.value = '';
+      search.dispatchEvent(new Event('input'));
+      return stable && document.querySelectorAll('#profileList [data-profile-id]').length === 2;
+    })()`), 'filtered profiles and active sessions keep their rows on tab switch');
+    assert.ok(await evaluate(`(() => {
       const [a,b]=document.querySelectorAll('#tabList .tab');
       const transfer=new DataTransfer();
       a.dispatchEvent(new DragEvent('dragstart',{dataTransfer:transfer}));
@@ -502,7 +868,7 @@ async function test() {
     for (const mode of ['always', 'never']) {
       await evaluate('document.querySelector("#autoReconnectEnabled").click();document.querySelector("#profileList .profile-action").click();true');
       assert.equal(await evaluate('localStorage.getItem("shellx.autoReconnectEnabled")'), String(mode === 'never'));
-      await until(() => evaluate('!document.querySelector("#profileDialog").classList.contains("hidden")'), 'profile editor');
+      await until(() => evaluate('document.querySelector("#profileDialog").open'), 'profile editor');
       await evaluate('document.querySelector("#profileReconnectMode").value='+JSON.stringify(mode)+';document.querySelector("#saveProfile").click();true');
       await until(() => evaluate('JSON.parse(localStorage.getItem("shellx.profiles"))[0].reconnectMode') .then(value => value === mode), 'saved reconnect override');
       for (const client of telnetClients.slice(-2)) client.resetAndDestroy();

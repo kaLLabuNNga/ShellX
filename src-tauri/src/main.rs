@@ -31,6 +31,7 @@ fn main() {
             desktop::clipboard_write,
             desktop::secret,
             desktop::pick_key,
+            desktop::release_key,
             desktop::save_terminal_output,
             desktop::open_downloads,
             desktop::open_log_folder

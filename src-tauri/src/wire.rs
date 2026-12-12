@@ -10,6 +10,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     sync::mpsc::Receiver,
 };
+use zeroize::Zeroizing;
 
 const IAC: u8 = 255;
 const SE: u8 = 240;
@@ -155,7 +156,7 @@ fn encode(text: &str) -> Vec<u8> {
     out
 }
 pub async fn telnet(
-    r: &Request,
+    r: &mut Request,
     s: &Session,
     rx: &mut Receiver<Input>,
     ready: &mut Ready,
@@ -170,17 +171,24 @@ pub async fn telnet(
         size: (r.cols.unwrap_or(80) as u16, r.rows.unwrap_or(24) as u16),
         ..Default::default()
     };
-    let mut login = r.password.as_deref().filter(|p| !p.is_empty());
-    if login.is_some_and(|p| p.contains(['\r', '\n'])) || r.username.contains(['\r', '\n']) {
+    let mut login = r
+        .password
+        .take()
+        .filter(|p| !p.is_empty())
+        .map(Zeroizing::new);
+    if login.as_ref().is_some_and(|p| p.contains(['\r', '\n']))
+        || r.username.contains(['\r', '\n'])
+    {
         bail!("Invalid Telnet credentials.");
     }
     let mut user_sent = false;
     let mut pending = Vec::new();
     let mut buf = [0; 8192];
-    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
     ready.connected(s, port.into(), &r.username);
     loop {
         tokio::select! {
+            _ = tokio::time::sleep_until(deadline), if login.is_some() => login = None,
             input=rx.recv()=>match input{
                 Some(Input::Data(text))=>{login=None;socket.write_all(&encode(&text)).await?},
                 Some(Input::Size(w,h))=>{codec.size=(w as u16,h as u16);socket.write_all(&codec.window()).await?},
@@ -190,8 +198,8 @@ pub async fn telnet(
                 let n=count?; if n==0{break}
                 let (out,reply)=codec.feed(&buf[..n]);socket.write_all(&reply).await?;
                 if !out.is_empty(){s.output(&out)?;}
-                if std::time::Instant::now()>deadline{login=None;}
-                if let Some(password)=login{
+                if tokio::time::Instant::now() >= deadline {login=None;}
+                if let Some(password)=login.as_ref(){
                     pending.extend(&out);
                     if pending.len()>1024 {pending.drain(..pending.len()-1024);}
                     let text=String::from_utf8_lossy(&pending);
@@ -199,7 +207,11 @@ pub async fn telnet(
                     if !user_sent && matches!(last.as_str(),"user:"|"username:"|"login:"){
                         socket.write_all(&encode(&format!("{}\r",r.username))).await?;user_sent=true;pending.clear();
                     }else if last=="password:"{
-                        socket.write_all(&encode(&format!("{password}\r"))).await?;login=None;
+                        let mut bytes = Zeroizing::new(Vec::with_capacity(password.len() + 2));
+                        bytes.extend_from_slice(password.as_bytes());
+                        bytes.extend_from_slice(b"\r\n");
+                        socket.write_all(&bytes).await?;
+                        login = None;
                     }
                 }
             }

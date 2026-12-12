@@ -45,6 +45,7 @@ $sessionToken = $false
 $lock = $null
 $original = @{}
 $committed = $false
+$temporaryPackage = $null
 try {
     if (!($env:GH_TOKEN -or $env:GITHUB_TOKEN)) {
         $env:GIT_TERMINAL_PROMPT = '0'
@@ -106,14 +107,19 @@ try {
     $remoteTag = Invoke-Checked git ($gitAuth + @('ls-remote', 'origin', "refs/tags/$tag", "refs/tags/$tag^{}"))
     if ($remoteTag -and (!$resume -or $remoteTag -notcontains "$head`trefs/tags/$tag^{}")) { throw "Remote tag $tag already exists on a different commit." }
 
-    $folder = Join-Path (Get-Location) "releases/$tag"
+    $destination = Join-Path (Get-Location) "releases/$tag"
+    $pendingFolder = Join-Path (Get-Location) "releases/.pending-$tag-$head"
+    $recover = $current -eq $next -and (Test-Path -LiteralPath $pendingFolder -PathType Container)
+    $folder = if ($recover) { $pendingFolder } else { $destination }
+    $build = !$resume -and !$recover
     $installer = "ShellX-$versionText-windows-x64-setup.exe"
     $zip = "ShellX-$versionText-windows-x64.zip"
     $files = @($installer, "$installer.sig", $zip, 'latest.json', 'CHANGELOG.md')
-    if (!$resume) {
-        if ((Test-Path -LiteralPath $folder) -and (Get-ChildItem -LiteralPath $folder -Force | Where-Object { !$_.PSIsContainer -or $_.Name -ne 'preview' })) {
-            throw "Local release files already exist in $folder."
-        }
+    if ((!$resume -or $recover) -and (Test-Path -LiteralPath $destination) -and
+        (Get-ChildItem -LiteralPath $destination -Force | Where-Object { !$_.PSIsContainer -or $_.Name -ne 'preview' })) {
+        throw "Local release files already exist in $destination."
+    }
+    if ($build) {
         foreach ($file in $metadata) { $original[$file] = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $file)) }
         foreach ($file in $metadata[0..3]) {
             $text = Get-Content -LiteralPath $file -Raw
@@ -136,7 +142,7 @@ try {
     $sourceUrl = Invoke-Checked node @('-p', "require('./scripts/windows-license-files.cjs').sourceUrl")
     $notes += "`n`n[Download the corresponding source code for $tag]($sourceUrl)."
 
-    if (!$resume) {
+    if ($build) {
         $rustBin = Join-Path $env:USERPROFILE '.cargo/bin'
         if (!(Get-Command cargo -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $rustBin 'cargo.exe'))) {
             $env:Path = "$rustBin;$env:Path"
@@ -169,7 +175,12 @@ try {
         Invoke-Checked pnpm @('run', 'test:tauri')
         $unexpected = Invoke-Checked git @('diff', '--name-only') | Where-Object { $_ -notin $metadata }
         if ($unexpected) { throw "The build changed unexpected tracked files: $($unexpected -join ', ')" }
-        Invoke-Checked node @('scripts/package-windows.cjs', '--updater')
+        $folder = Invoke-Checked node @('scripts/package-windows.cjs', '--stage-updater')
+        if ((Split-Path -Parent $folder) -ne (Split-Path -Parent $destination) -or
+            (Split-Path -Leaf $folder) -cnotmatch '^\.package-[a-zA-Z0-9]{6}$') {
+            throw 'Unexpected staging folder.'
+        }
+        $temporaryPackage = $folder
         Copy-Item -LiteralPath 'CHANGELOG.md' -Destination (Join-Path $folder 'CHANGELOG.md')
         $signature = (Get-Content -LiteralPath (Join-Path $folder "$installer.sig") -Raw).Trim()
         @{
@@ -191,11 +202,21 @@ try {
     if ((Get-FileHash CHANGELOG.md).Hash -ne (Get-FileHash (Join-Path $folder 'CHANGELOG.md')).Hash) { throw 'Local release changelog differs from the source.' }
     Invoke-Checked node @('scripts/package-windows.cjs', '--verify-zip', (Join-Path $folder $zip))
 
-    if (!$resume) {
+    if ($build) {
         Invoke-Checked git (@('add', '--') + $metadata)
         if (Invoke-Checked git @('diff', '--cached', '--name-only')) { Invoke-Checked git @('commit', '-m', "Release ShellX $versionText") }
         $committed = $true
-        Invoke-Checked git @('tag', '-a', $tag, '-m', "ShellX $versionText")
+        # The commit identifies a verified package even if tagging or promotion is interrupted.
+        $head = Invoke-Checked git @('rev-parse', 'HEAD')
+        $pendingFolder = Join-Path (Get-Location) "releases/.pending-$tag-$head"
+        [IO.Directory]::Move($folder, $pendingFolder)
+        $temporaryPackage = $null
+    }
+    if (!$resume) { Invoke-Checked git @('tag', '-a', $tag, '-m', "ShellX $versionText") }
+    if ($build -or $recover) {
+        Invoke-Checked node @('scripts/package-windows.cjs', '--finish-updater')
+        $folder = $destination
+        $manifestPath = Join-Path $folder 'latest.json'
     }
     Invoke-Checked git ($gitAuth + @('push', '--atomic', 'origin', 'refs/heads/main:refs/heads/main', "refs/tags/${tag}:refs/tags/${tag}"))
     $remote = @(Invoke-Checked git ($gitAuth + @('ls-remote', 'origin', 'refs/heads/main', "refs/tags/$tag^{}")))
@@ -227,6 +248,9 @@ try {
     if (!$committed -and $original.Count) {
         git restore --staged -- @metadata
         foreach ($file in $original.Keys) { [IO.File]::WriteAllBytes((Resolve-Path -LiteralPath $file), $original[$file]) }
+    }
+    if ($temporaryPackage -and (Test-Path -LiteralPath $temporaryPackage)) {
+        Remove-Item -LiteralPath $temporaryPackage -Recurse -Force -ErrorAction Continue
     }
     if ($sessionToken) { Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue }
     if ($lock) { $lock.Dispose() }

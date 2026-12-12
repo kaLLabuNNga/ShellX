@@ -1,5 +1,5 @@
 use anyhow::{anyhow, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -24,6 +24,8 @@ pub struct Request {
     pub password: Option<String>,
     pub key_id: Option<String>,
     pub passphrase: Option<String>,
+    #[serde(default)]
+    pub prompt_passphrase: bool,
     pub cols: Option<u32>,
     pub rows: Option<u32>,
     pub auto_log: Option<AutoLog>,
@@ -106,6 +108,7 @@ pub enum Input {
     Data(String),
     Size(u32, u32),
     Answer(String, Vec<String>),
+    CancelAuth(String),
 }
 pub struct Session {
     pub app: AppHandle,
@@ -115,7 +118,24 @@ pub struct Session {
     input: mpsc::Sender<Input>,
     log: Mutex<Option<(File, PathBuf)>>,
 }
+// Serialize output directly from the transport buffer, preserving the existing event schema.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Output<'a> {
+    r#type: &'static str,
+    session_id: &'a str,
+    bytes: &'a [u8],
+}
+
 impl Session {
+    fn remember_log(&self, path: &std::path::Path) {
+        let desktop = self.app.state::<crate::desktop::Desktop>();
+        let mut paths = desktop.logs.lock().unwrap();
+        if self.app.state::<Sessions>().get(&self.id).is_ok_and(|s| std::ptr::eq(s.as_ref(), self)) {
+            paths.insert(self.id.clone(), path.to_owned());
+        }
+    }
+
     pub fn event(&self, kind: &str, mut details: Value) {
         details["type"] = json!(kind);
         details["sessionId"] = json!(self.id);
@@ -130,7 +150,11 @@ impl Session {
             }
         }
         drop(active);
-        self.event("data", json!({"bytes":data}));
+        let _ = self.app.emit("session-event", Output {
+            r#type: "data",
+            session_id: &self.id,
+            bytes: data,
+        });
         Ok(())
     }
 }
@@ -154,12 +178,7 @@ impl Ready {
             };
             match open() {
                 Ok((file, path)) => {
-                    s.app
-                        .state::<crate::desktop::Desktop>()
-                        .logs
-                        .lock()
-                        .unwrap()
-                        .insert(path.clone());
+                    s.remember_log(&path);
                     log_path = Some(path.clone());
                     *s.log.lock().unwrap() = Some((file, path));
                 }
@@ -221,8 +240,8 @@ pub async fn connect(app: AppHandle, mut request: Request, protocol: String) -> 
             _=closed=>None,
             r=async { match protocol.as_str(){
                 "local"=>crate::local::run(&request,&s,&mut rx,&mut ready).await,
-                "ssh"=>crate::ssh::run(&request,&s,&mut rx,&mut ready).await,
-                "telnet"=>crate::wire::telnet(&request,&s,&mut rx,&mut ready).await,
+                "ssh"=>crate::ssh::run(&mut request,&s,&mut rx,&mut ready).await,
+                "telnet"=>crate::wire::telnet(&mut request,&s,&mut rx,&mut ready).await,
                 "serial"=>crate::wire::serial(&request,&s,&mut rx,&mut ready).await,
                 _=>Err(anyhow!("Unknown protocol.")),
             }}=>Some(r)
@@ -254,8 +273,10 @@ pub async fn connect(app: AppHandle, mut request: Request, protocol: String) -> 
     ready.await.map_err(|_| "Connection closed.".to_string())?
 }
 #[tauri::command]
-pub fn disconnect(state: State<Sessions>, session_id: String) -> bool {
-    state.0.lock().unwrap().remove(&session_id).is_some()
+pub fn disconnect(state: State<Sessions>, desktop: State<crate::desktop::Desktop>, session_id: String) -> bool {
+    let removed = state.0.lock().unwrap().remove(&session_id).is_some();
+    desktop.logs.lock().unwrap().remove(&session_id);
+    removed
 }
 async fn send(state: State<'_, Sessions>, id: String, input: Input) -> bool {
     let Ok(s) = state.get(&id) else { return false };
@@ -288,9 +309,13 @@ pub async fn answer(
     state: State<'_, Sessions>,
     session_id: String,
     challenge_id: String,
-    responses: Vec<String>,
+    responses: Option<Vec<String>>,
 ) -> Result<bool, String> {
-    Ok(send(state, session_id, Input::Answer(challenge_id, responses)).await)
+    let input = match responses {
+        Some(answers) => Input::Answer(challenge_id, answers),
+        None => Input::CancelAuth(challenge_id),
+    };
+    Ok(send(state, session_id, input).await)
 }
 #[tauri::command]
 pub async fn logging(app: AppHandle, session_id: String, start: bool) -> Result<Value, String> {
@@ -332,11 +357,7 @@ pub async fn logging(app: AppHandle, session_id: String, start: bool) -> Result<
             s.host
         )
         .map_err(|e| e.to_string())?;
-        app.state::<crate::desktop::Desktop>()
-            .logs
-            .lock()
-            .unwrap()
-            .insert(path.clone());
+        s.remember_log(&path);
         *active = Some((log, path.clone()));
         Ok(json!({"started":true,"path":path}))
     } else {
@@ -348,6 +369,12 @@ pub async fn logging(app: AppHandle, session_id: String, start: bool) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn output_event_keeps_the_byte_array_contract() {
+        let output = Output { r#type: "data", session_id: "one", bytes: &[0, 27, 128, 255] };
+        assert_eq!(serde_json::to_value(output).unwrap(),
+            json!({"type":"data","sessionId":"one","bytes":[0,27,128,255]}));
+    }
     #[test]
     fn concurrent_names_do_not_overwrite_logs_or_escape_the_folder() {
         let folder = std::env::temp_dir().join(Uuid::new_v4().to_string());

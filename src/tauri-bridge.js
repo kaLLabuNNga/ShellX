@@ -27,13 +27,10 @@ if (window.__TAURI__) {
     closeWindow: () => current.close(),
     saveTerminalOutput: (name, text) => invoke('save_terminal_output', { name, text }),
     selectPrivateKey: () => invoke('pick_key'),
+    releaseKey: id => invoke('release_key', { id }),
     getProfilePassword: id => secret('profile', id, 'get'),
     saveProfilePassword: (id, pw) => secret('profile', id, pw ? 'save' : 'delete', pw),
     deleteProfilePassword: id => secret('profile', id, 'delete'),
-    async copyProfilePassword(from, to) {
-      const pw = await secret('profile', from, 'get');
-      return pw ? secret('profile', to, 'save', pw) : false;
-    },
     getSavedLoginPassword: id => secret('login', id, 'get'),
     saveSavedLoginPassword: (id, pw) => secret('login', id, pw ? 'save' : 'delete', pw),
     deleteSavedLoginPassword: id => secret('login', id, 'delete'),
@@ -46,6 +43,7 @@ if (window.__TAURI__) {
     resize: (sessionId, cols, rows) => invoke('resize', { sessionId, cols, rows }),
     disconnect(sessionId) { decoders.delete(sessionId); return invoke('disconnect', { sessionId }); },
     respondAuth: (sessionId, challengeId, responses) => invoke('answer', { sessionId, challengeId, responses }),
+    cancelAuth: (sessionId, challengeId) => invoke('answer', { sessionId, challengeId, responses: null }),
     readClipboardText: () => invoke('clipboard_read'),
     writeClipboardText: text => invoke('clipboard_write', { text }),
     pickLogFolder: () => invoke('pick_log_folder'),

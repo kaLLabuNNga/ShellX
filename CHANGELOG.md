@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+### Added
+
+- Add the [ShellX 0.9.7 technical audit](docs/audit-0.9.7/ShellX-Audit-0.9.7.md) with findings, verification steps, and nine screenshots.
+- Add regression tests for login selection, SSH cancellation, and credentials on failed, duplicated, and restarted connections.
+- Add a backup review for changed destinations, login assignments and password reuse, plus recovery exports for profiles with invalid hosts.
+- Add regression tests for command recipients, failed writes, overlapping logins, legacy credentials, backup approval and storage rollback.
+- Add a [Windows performance comparison](docs/audit-0.9.7/Phase-3-Performance.md) and a repeatable WebView2 test for 500 profiles, terminal output, input latency, memory and log integrity.
+- Add [UI verification notes and screenshots](docs/audit-0.9.7/Phase-4-Oberflaeche.md) and WebView2 tests for keyboard navigation, inline errors and tab switches in split layouts.
+- Add [final audit results](docs/audit-0.9.7/Phase-5-Abschluss.md), a performance baseline mode and isolated Windows packaging and release recovery tests.
+
+### Changed
+
+- Start folder sessions in parallel with separate login prompts and a shared queue for private key selection. Document connection, backup and command behavior in the README.
+- Show stable session numbers and actual command destinations, including local PowerShell, and keep Command Manager actions accessible in narrow panels.
+- Share folder indexing between profiles and commands. Reuse profile and session rows on tab changes and refresh the layout once when closing all tabs.
+- Pause syntax highlighting in hidden panes, reuse unchanged decorations, skip redundant resize requests and serialize terminal data directly from byte buffers.
+
+### Fixed
+
+- Set the notification offset on layout changes to avoid repeated style checks during terminal output.
+- Protect tagged versions and existing packages from overwrites. Stage and verify ZIP contents byte for byte before moving the complete build into place. Resume interrupted releases from verified packages tied to the source commit.
+- Include new application modules in preview source archives and preserve previous preview builds. Document local package checks and recovery.
+- Preserve split layouts when switching to hidden tabs. Mark the focused pane, compact narrow selectors and expose full destinations in the menu. Explain pane selection in the README.
+- Keep focus in the recipient list when it opens immediately after a tab switch. Show command storage failures in the editor and retain the draft for retry.
+- Keep keyboard focus in modal editors, restore focus on close and display validation errors beside the affected controls, including nested Saved Logins.
+- Improve placeholder contrast in both themes and keep editor actions visible in short windows.
+- Keep profile credentials out of quick connections and preserve an explicit **No saved login** selection across restarts.
+- Cancel SSH terminal login prompts with Ctrl+C without submitting partial input.
+- Allow other connections while a login is pending and isolate cancellation and late completions by session.
+- Preserve group selections across reconnects, turn off Send to All after the last device tab closes and report failed input queueing without automatic retries.
+- Validate hosts before saving or connecting, and use the same credential identifiers for legacy profiles and logins in the Windows vault and encrypted backups.
+- Report profile and login storage errors, restore previous passwords on metadata failures and switch linked profiles to interactive sign-in when a login is deleted.
+- Read saved SSH and Telnet passwords again for each connection attempt. Prompt again for manually entered SSH passwords and key passphrases on restart or duplication. Document this behavior in the README.
+- Clear temporary password buffers after SSH authentication and when Telnet auto-login completes, expires, or is interrupted.
+- Release unused private key references, log paths and recipient rows when their sessions or controls close.
+- Fit previously hidden terminals after rendering resumes so split panes can display the latest output without forcing users out of scrollback.
+
 ## [0.9.7](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.7) — 2026-12-11
 
 ### Changed

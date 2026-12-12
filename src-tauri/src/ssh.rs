@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use std::{sync::Arc, time::Duration};
 use tauri::Manager;
 use tokio::sync::mpsc::Receiver;
+use zeroize::Zeroizing;
 
 struct TrustQuestion {
     details: Value,
@@ -77,10 +78,13 @@ async fn prompt(
         json!({"challengeId":id,"name":name,"instructions":instructions,"prompts":prompts,"interactive":interactive}),
     );
     while let Some(input) = rx.recv().await {
-        if let Input::Answer(challenge, answers) = input {
-            if challenge == id && answers.len() == prompts.len() {
+        match input {
+            Input::CancelAuth(challenge) if challenge == id => bail!("Authentication cancelled."),
+            Input::Answer(challenge, answers) if challenge == id && answers.len() == prompts.len() =>
+            {
                 return Ok(answers);
             }
+            _ => {}
         }
     }
     bail!("Authentication cancelled.")
@@ -98,7 +102,7 @@ async fn ask(s: &Session, rx: &mut Receiver<Input>, label: &str, echo: bool) -> 
     .remove(0))
 }
 pub async fn run(
-    r: &Request,
+    r: &mut Request,
     s: &Session,
     rx: &mut Receiver<Input>,
     ready: &mut Ready,
@@ -162,8 +166,11 @@ pub async fn run(
     let mut result = match mode {
         "interactive" => conn.authenticate_none(&user).await?,
         "password" => {
-            conn.authenticate_password(&user, r.password.as_deref().context("Missing password.")?)
-                .await?
+            let password = Zeroizing::new(match r.password.take() {
+                Some(password) => password,
+                None => ask(s, rx, "Password: ", false).await?,
+            });
+            conn.authenticate_password(&user, password.as_str()).await?
         }
         "key" => {
             let desktop = s.app.state::<crate::desktop::Desktop>();
@@ -174,10 +181,21 @@ pub async fn run(
                 .get(r.key_id.as_deref().unwrap_or(""))
                 .cloned()
                 .context("Select a private key.")?;
+            let passphrase = match r.passphrase.take() {
+                Some(value) => Some(Zeroizing::new(value)),
+                None if r.prompt_passphrase => {
+                    Some(Zeroizing::new(ask(s, rx, "Key passphrase: ", false).await?))
+                }
+                None => None,
+            };
             let key = russh::keys::load_secret_key(
                 path,
-                r.passphrase.as_deref().filter(|v| !v.is_empty()),
+                passphrase
+                    .as_ref()
+                    .map(|p| p.as_str())
+                    .filter(|v| !v.is_empty()),
             )?;
+            drop(passphrase);
             let hash = conn.best_supported_rsa_hash().await?.flatten();
             conn.authenticate_publickey(&user, PrivateKeyWithHashAlg::new(Arc::new(key), hash))
                 .await?
@@ -269,8 +287,8 @@ pub async fn run(
             };
         } else if !tried_password && remaining_methods.contains(&MethodKind::Password) {
             tried_password = true;
-            let password = ask(s, rx, "Password: ", false).await?;
-            result = conn.authenticate_password(&user, password).await?;
+            let password = Zeroizing::new(ask(s, rx, "Password: ", false).await?);
+            result = conn.authenticate_password(&user, password.as_str()).await?;
         } else {
             bail!("No further compatible SSH authentication method. Check the profile's key or login settings.");
         }

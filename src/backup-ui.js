@@ -1,3 +1,6 @@
+import { connectionChanges, invalidHosts } from './backup-data.mjs';
+
+const recovery = { recoverHosts: true };
 const sections = [
   ['profiles', 'Profiles'],
   ['profileFolders', 'Profile folders'],
@@ -6,7 +9,7 @@ const sections = [
   ['savedLogins', 'Saved logins']
 ];
 
-export function setupBackupUI({snapshot, validate, merge, commit, api}) {
+export function setupBackupUI({snapshot, validate, merge, commit, api, setImporting}) {
   const byId = id => document.getElementById(id);
   const dialog = byId('backupDialog');
   const form = byId('backupForm');
@@ -19,6 +22,9 @@ export function setupBackupUI({snapshot, validate, merge, commit, api}) {
   const cancel = byId('backupCancel');
   const status = byId('backupMessage');
   const error = byId('backupError');
+  const review = byId('backupReview');
+  const approve = byId('backupApprove');
+  let reviewed;
   let file = null;
   let incoming = null;
   let busy = false;
@@ -51,6 +57,8 @@ export function setupBackupUI({snapshot, validate, merge, commit, api}) {
     cancel.textContent = 'Cancel';
     form.reset();
     file = incoming = null;
+    reviewed = null;
+    review.hidden = true;
     byId('backupExportOptions').hidden = forImport;
     byId('backupPreview').hidden = true;
     byId('backupPlainNote').hidden = false;
@@ -63,6 +71,8 @@ export function setupBackupUI({snapshot, validate, merge, commit, api}) {
     form.reset();
     password.value = confirm.value = '';
     byId('backupCounts').replaceChildren();
+    byId('backupChanges').replaceChildren();
+    reviewed = null;
     file = incoming = null;
     dialog.close();
   }
@@ -90,11 +100,45 @@ export function setupBackupUI({snapshot, validate, merge, commit, api}) {
     }
   }
 
+  function reviewPlan() {
+    reviewed = null;
+    approve.checked = false;
+    const current = snapshot(recovery);
+    const plan = importing ? merge(current, incoming, update.checked, recovery) : {data: current};
+    const changes = importing ? connectionChanges(current, plan.data) : [];
+    const invalid = invalidHosts(plan.data);
+    review.hidden = !changes.length && !invalid.length;
+    byId('backupWarning').textContent = invalid.length
+      ? 'Invalid host in ' + invalid.join(', ') + '. All entries are kept. Edit these profiles before connecting.' : '';
+    byId('backupChanges').replaceChildren(...changes.map(text => {
+      const item = document.createElement('li');
+      item.textContent = text;
+      return item;
+    }));
+    byId('backupApprovalLabel').textContent = changes.length
+      ? 'I approve these changes and reuse of stored passwords for the listed connections.' +
+        (plan.data.profiles.some(profile => profile.protocol === 'telnet' && profile.savedLoginId)
+          ? ' Telnet sends credentials in plain text.' : '')
+      : importing ? 'Keep the profiles with invalid hosts for repair.' : 'Export all entries for recovery, including invalid hosts.';
+    reviewed = { original: JSON.stringify(current), update: update.checked, plan };
+  }
+
+  function approvedPlan() {
+    if (!reviewed || reviewed.update !== update.checked || reviewed.original !== JSON.stringify(snapshot(recovery))) {
+      reviewPlan();
+      throw new Error('Review the updated library before continuing.');
+    }
+    if (!review.hidden && !approve.checked) throw new Error('Confirm the review above to continue.');
+    return reviewed.plan;
+  }
+
   async function preview() {
-    incoming = validate(await api.backupPreview(file.token, file.encrypted ? password.value : null));
+    incoming = validate(await api.backupPreview(file.token, file.encrypted ? password.value : null), recovery);
     const counts = byId('backupCounts');
     counts.replaceChildren();
-    const current = snapshot();
+    const current = snapshot(recovery);
+    update.checked = false;
+    reviewPlan();
     let existing = 0;
     for (const [key, label] of sections) {
       const term = document.createElement('dt');
@@ -132,23 +176,28 @@ export function setupBackupUI({snapshot, validate, merge, commit, api}) {
     file = null;
     mode = 'done';
     byId('backupPreview').hidden = true;
+    review.hidden = true;
     status.textContent = 'Backup imported.';
     cancel.hidden = true;
     submit.textContent = 'Done';
   }
 
   async function applyImport() {
-    const plan = merge(snapshot(), incoming, update.checked);
+    const plan = approvedPlan();
+    setImporting(true);
     try {
       await api.backupApply(file.token, plan.profileIds, plan.loginIds);
       commit(plan.data);
+      setImporting(false);
     } catch (reason) {
       mode = 'rollback';
+      review.hidden = true;
+      byId('backupPreview').hidden = true;
       try {
         await api.backupFinish(file.token, true);
+        setImporting(false);
         file = incoming = null;
         mode = 'open';
-        byId('backupPreview').hidden = true;
         submit.textContent = 'Choose file…';
       } catch (rollbackError) {
         submit.textContent = 'Retry rollback';
@@ -164,18 +213,27 @@ export function setupBackupUI({snapshot, validate, merge, commit, api}) {
   async function dismiss() {
     if (mode === 'finish') return finishImport();
     if (file) await api.backupFinish(file.token, mode === 'rollback');
+    if (mode === 'rollback') setImporting(false);
     closeDialog();
   }
 
   byId('openBackupExport').onclick = () => {
     cancel.hidden = false;
-    openDialog(false);
+    if (openDialog(false)) {
+      try { reviewPlan(); }
+      catch (reason) { error.textContent = reason.message; }
+    }
   };
   byId('openBackupImport').onclick = () => {
     cancel.hidden = false;
     if (openDialog(true)) void run(chooseFile);
   };
   encrypted.onchange = displayExportMode;
+  update.onchange = () => {
+    error.textContent = '';
+    try { reviewPlan(); }
+    catch (reason) { error.textContent = reason.message; }
+  };
   dialog.addEventListener('cancel', event => { event.preventDefault(); void run(dismiss); });
   cancel.onclick = () => run(dismiss);
   form.onsubmit = event => {
@@ -193,11 +251,12 @@ export function setupBackupUI({snapshot, validate, merge, commit, api}) {
       if (encrypted.checked && (!password.value || password.value !== confirm.value)) {
         throw new Error('Enter the same backup password in both fields.');
       }
-      const saved = await api.backupExport(validate(snapshot()), encrypted.checked ? password.value : null);
+      const saved = await api.backupExport(approvedPlan().data, encrypted.checked ? password.value : null);
       if (saved) {
         form.reset();
         passwordFields(false, false);
         byId('backupExportOptions').hidden = true;
+        review.hidden = true;
         mode = 'done';
         status.textContent = 'Backup exported.';
         cancel.hidden = true;
