@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.9.8](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.8) — 2026-12-12
+
 ### Added
 
 - Add the [ShellX 0.9.7 technical audit](docs/audit-0.9.7/ShellX-Audit-0.9.7.md) with findings, verification steps, and nine screenshots.
