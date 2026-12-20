@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.9.10](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.10) — 2026-12-20
+
 ### Added
 
 - Add a collapsible, resizable Recent Commands list below Profiles, Active Sessions and the Command Manager. Insert or run commands using the same Send to All targets as typed input, copy them, save them in the Command Manager or remove them.
