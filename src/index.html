@@ -128,6 +128,15 @@
             <div id="commandEmpty" class="manager-empty">No commands yet. Add one to keep a frequently used command nearby.</div>
           </section>
 
+          <section id="recentCommands" aria-labelledby="recentToggle">
+            <div id="recentResize" role="separator" aria-label="Resize recent commands" aria-orientation="horizontal" tabindex="0"></div>
+            <button type="button" id="recentToggle" aria-expanded="true" aria-controls="recentList">
+              <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9a7 7 0 1 1 1 5M3 4v5h5m2-4v5l3 2"/></svg>
+              Recent Commands
+              <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m4 6 4 4 4-4"/></svg>
+            </button>
+            <div id="recentList"></div>
+          </section>
         </aside>
 
         <main class="main-area">
@@ -185,6 +194,7 @@
             <button id="settingsTerminalTab" type="button" role="tab" aria-controls="settingsTerminal" aria-selected="false" tabindex="-1">Terminal</button>
             <button id="settingsConnectionsTab" type="button" role="tab" aria-controls="settingsConnections" aria-selected="false" tabindex="-1">Connections</button>
             <button id="settingsLoggingTab" type="button" role="tab" aria-controls="settingsLogging" aria-selected="false" tabindex="-1">Logging</button>
+            <button id="settingsRecentTab" type="button" role="tab" aria-controls="settingsRecent" aria-selected="false" tabindex="-1">Recent Commands</button>
             <button id="settingsBackupTab" type="button" role="tab" aria-controls="settingsBackup" aria-selected="false" tabindex="-1">Import &amp; Export</button>
             <button id="settingsUpdatesTab" type="button" role="tab" aria-controls="settingsUpdates" aria-selected="false" tabindex="-1">Updates</button>
           </nav>
@@ -213,6 +223,12 @@
                 <button id="browseDefaultLog" type="button" class="secondary-button">Browse…</button>
               </div>
             </section>
+            <section id="settingsRecent" role="tabpanel" aria-labelledby="settingsRecentTab" hidden>
+              <h3>Recent Commands</h3>
+              <label class="settings-row"><span><strong>Enable Recent Commands</strong><small>Save commands from all sessions on this PC in plain text. Some secrets may go undetected.</small></span><input id="recentEnabled" type="checkbox" /></label>
+              <label class="settings-row"><span><strong>Maximum history size</strong><small>Keep the newest 1–1,000 commands. Reducing the limit removes older entries.</small></span><input id="recentLimit" type="number" min="1" max="1000" required /></label>
+              <div class="settings-row"><span><strong>Saved history</strong><small>Turning off history keeps existing entries.</small></span><button id="recentClear" class="secondary-button" type="button">Clear history…</button></div>
+            </section>
             <section id="settingsBackup" role="tabpanel" aria-labelledby="settingsBackupTab" hidden>
               <h3>Import &amp; Export</h3>
               <div class="settings-row"><span><strong>Export backup</strong><small>Save profiles, commands and login assignments.</small></span><button class="secondary-button" type="button" id="openBackupExport">Export…</button></div>
@@ -228,6 +244,14 @@
         <form class="settings-footer" method="dialog"><button class="small-primary-button">Done</button></form>
       </dialog>
 
+      <dialog id="recentConfirm" class="dialog-card" aria-labelledby="recentConfirmTitle">
+        <div class="dialog-heading"><h2 id="recentConfirmTitle">Clear recent commands?</h2></div>
+        <p class="options-footnote">This removes the history for all sessions. Saved commands in the Command Manager will stay.</p>
+        <form class="dialog-actions" method="dialog">
+          <button type="submit" class="secondary-button" value="cancel" autofocus>Cancel</button>
+          <button type="submit" class="small-primary-button" value="clear">Clear history</button>
+        </form>
+      </dialog>
       <dialog id="updateDialog" class="dialog-card" aria-labelledby="updateDialogTitle" aria-describedby="updateWarning">
         <div class="dialog-heading"><h2 id="updateDialogTitle">Install ShellX update?</h2></div>
         <p id="updateWarning">ShellX will close to install the update. Any open terminal sessions will disconnect.</p>

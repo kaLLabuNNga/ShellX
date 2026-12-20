@@ -138,6 +138,25 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .manager-content::-webkit-scrollbar-thumb:hover { background: #71869b; }
 .manager-content::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 .manager-content::-webkit-scrollbar-corner { background: light-dark(#f2f5f9, #171c23); }
+#recentCommands { position: relative; flex: none; border-top: 1px solid var(--line); }
+#recentResize { position: absolute; inset: -4px 7px auto 0; height: 7px; cursor: ns-resize; touch-action: none; }
+#recentResize:hover, #recentResize:focus-visible { background: #69a7ff55; }
+#recentToggle, #recentList button {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 0 12px;
+  border: 0; background: transparent; color: inherit; text-align: left;
+}
+#recentToggle { height: 37px; font-size: 13px; font-weight: 600; }
+#recentToggle svg { width: 16px; height: 16px; color: var(--accent); }
+#recentToggle svg:last-child { margin-left: auto; color: var(--muted); }
+#recentToggle[aria-expanded="false"] svg:last-child { transform: rotate(180deg); }
+#recentList { max-height: var(--recent-height, 160px); padding: 0 6px; margin-bottom: 6px; overflow: auto; scrollbar-width: thin; }
+#recentList button { height: 32px; border-radius: 4px; padding: 0 8px; font: 13px Consolas, monospace; }
+#recentList span { overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+#recentList button::after { content: '↗'; margin-left: auto; color: var(--accent); }
+#recentCommands button:is(:hover, :focus-visible) { background: light-dark(#dae7f6, #25364b); }
+#recentCommands button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#recentList .manager-empty { margin: 4px 6px 8px; color: var(--muted); }
+#settingsRecent #recentLimit { width: 88px; flex: none; }
 .panel-caption { padding: 2px 5px 10px; color: light-dark(#4c6074, #748194); font-size: 10px; font-weight: 700; letter-spacing: .1em; }
 .session-list, .command-list { display: flex; flex-direction: column; gap: 5px; }
 .manager-session { display: flex; align-items: stretch; min-width: 0; border: 1px solid transparent; border-radius: 7px; }

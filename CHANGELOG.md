@@ -2,9 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- Add a collapsible, resizable Recent Commands list below Profiles, Active Sessions and the Command Manager. Insert or run commands using the same Send to All targets as typed input, copy them, save them in the Command Manager or remove them.
+- Keep the latest 100 distinct commands across restarts by default. History is stored locally in plain text. Filters skip recognized sensitive commands but can miss secrets. Use Settings to disable history, change its size or clear it.
+- Add unit and WebView tests for command history, including recipient changes and clearing or pausing history during input.
+
 ### Changed
 
-- Refresh the README screenshot and alt text to show the combined title bar in ShellX 0.9.9.
+- Update the README with light and dark screenshots of the combined title bar and Recent Commands, plus guidance on reusing commands, choosing recipients and managing history.
 
 ## [0.9.9](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.9) — 2026-12-20
 

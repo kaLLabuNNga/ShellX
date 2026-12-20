@@ -2,17 +2,20 @@
 
 **Remote Workspace**
 
-Manage switches, routers and servers from one Windows workspace. Connect over SSH, Telnet or a serial console. Keep device profiles and frequently used commands together, and work on up to eight terminals side by side.
+Manage switches, routers and servers from one Windows workspace. Connect over SSH, Telnet or a serial console from the title bar. Reuse [recent commands](#recent-commands) from the sidebar and work on up to eight terminals side by side.
 
 **[Download ShellX for Windows](https://github.com/kaLLabuNNga/ShellX/releases/latest)** · [All releases and release notes](https://github.com/kaLLabuNNga/ShellX/releases)
 
-![ShellX on Windows with connection and session controls in one title bar, saved profiles and highlighted switch output.](docs/shellx-screenshot.png)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/shellx-screenshot-light.png">
+  <img src="docs/shellx-screenshot.png" alt="ShellX with connection and session controls in one title bar. Recent Commands below the saved profiles lists the three commands shown in the switch terminal.">
+</picture>
 
 Choose the Windows installer or extract the portable ZIP and open `ShellX.exe`. ShellX requires the Microsoft Edge WebView2 Runtime. ShellX verifies updates with the Tauri signature. Windows SmartScreen can still show a warning for downloads without a Windows publisher signature.
 
 ## Connect to a device
 
-Use the sliders button next to **Connect** in the title bar to open **Connection options**.
+Choose a protocol on the left of the title bar. The sliders button next to **Connect** opens **Connection options**. On the right, use the chevron to show or hide session actions and the gear to open **Settings**.
 
 | Connection | How to start |
 | --- | --- |
@@ -26,7 +29,7 @@ Choose **No saved login** in **Connection options** to keep quick connections in
 
 For devices that require a second factor after a key, SSH agent or password login, enter the requested response in the session tab. Recognized one-time codes appear as you type. The field is cleared after submission, outside the terminal history and session log.
 
-Choose **Local terminal** in the upper-right session toolbar to start PowerShell on this PC. Local sessions are excluded from **Send to All**. Use the chevron at the right edge to collapse or expand the toolbar. The gear in the title bar opens a separate **Settings** dialog.
+Choose **Local terminal** in the title bar to start PowerShell on this PC. Local sessions are excluded from **Send to All**.
 
 ## Keep devices and commands organized
 
@@ -34,6 +37,18 @@ Choose **Local terminal** in the upper-right session toolbar to start PowerShell
 - **Active** lists open sessions. Use **+** beside a session to save it as a profile. Drag the vertical navigation labels or the open tabs to reorder them.
 - **Manage logins** stores reusable credentials and lets you choose a default account. Open it from **Settings → Connections** or **Connection options**. Saved passwords are encrypted locally using Windows protection.
 - **Commands** keeps frequently used commands in searchable folders. Check the recipients above the list before selecting a command. Right-click a saved command or use the **···** button beside a profile to edit or duplicate it.
+
+### Recent Commands
+
+By default, **Recent Commands** shows the last 100 distinct commands across sessions, newest first. The list stays below **Profiles**, **Active** or **Commands** as you switch views. Click its heading to collapse it or drag the divider to change its height.
+
+- **Click** a command to insert it for editing, or **double-click** to run it.
+- **Right-click** to copy it, save it in the Command Manager, remove it or clear the history.
+- With **Send to All** on, check the selected devices first. Both actions use the same targets as typed input. If ShellX detects unfinished input or a change of recipients between clicks, check each terminal before pressing **Enter**.
+
+**ShellX saves history in plain text on this PC.** It survives restarts and stays out of backup exports. ShellX uses text echoed by the terminal and commands queued from the Command Manager. Hidden input, multiline pastes and some edits may be missing. Filters skip recognized sensitive commands but can miss secrets.
+
+Under **Settings → Recent Commands**, you can set the limit from 1 to 1,000, pause recording or clear the history. Turning recording off hides the list and keeps existing entries. Reducing the limit removes older entries.
 
 ## Back up or transfer your device library
 
@@ -49,7 +64,7 @@ If a profile or login change fails, check the message and retry. ShellX attempts
 
 ## Work across sessions
 
-Use **Layout** to watch up to eight terminals at once. Selecting a tab that is outside the layout replaces the session in the outlined pane. The previous session stays open. Use the selector below a pane to see full destinations or swap two visible sessions. To run the same command on several devices, turn on **Send to All** and open the target count next to the switch to choose the recipients. Amber icons mark the tabs that will receive input. The selection applies to both typed input and commands from the Command Manager. The bottom status bar shows the focused session’s connection details and the number of open sessions.
+Use **Layout** to watch up to eight terminals at once. Selecting a tab that is outside the layout replaces the session in the outlined pane. The previous session stays open. Use the selector below a pane to see full destinations or swap two visible sessions. To run the same command on several devices, turn on **Send to All** and open the target count next to the switch to choose the recipients. Amber icons mark the tabs that will receive input. The selection applies to typed input, the Command Manager and Recent Commands. The bottom status bar shows the focused session’s connection details and the number of open sessions.
 
 Session numbers stay with their tabs when you reorder them. In PowerShell, commands and input stay local. Returning to a connected device resumes group input. Reconnecting preserves the selection. Closing the last device tab turns **Send to All** off.
 

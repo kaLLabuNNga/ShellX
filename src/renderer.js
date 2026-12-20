@@ -10,6 +10,8 @@ import { persistBackupMetadata, persistEdit } from './backup-storage.mjs';
 import { showHostTrust, closeHostTrust, showAuthFields } from './ssh-prompts.js';
 import { loadSettings, setupTerminalSettings, shortcutMatches, terminalOptions } from './terminal-settings.mjs';
 import { attachManagerMenu } from './manager-menu.js';
+import { trackEcho, terminalReply } from './recent-commands.mjs';
+import { setupRecentCommands } from './recent-ui.js';
 import { terminalText } from './terminal-text.mjs';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -1507,12 +1509,52 @@ function showSendTargetPanel(open) {
 
 const inputFailures = new Set();
 let failureTimer;
+function inputTargets(source) {
+  return recipients(source, sendToAll ? selectedConnectedSessions() : [], sendToAll);
+}
+
+const recent = setupRecentCommands({
+  get: $, showToast,
+  save: command => openCommandForm({ command }),
+  discardHistoryInput: () => { for (const session of sessions.values()) session.echo.discard(); },
+  insert(command) {
+    const session = activeSession();
+    if (!session || session.status !== 'connected' || session.authPrompt) {
+      showToast('Select a connected session to insert a command.');
+      return;
+    }
+    const targets = inputTargets(session);
+    const editing = targets.some(target => target.echo.editing);
+    const inserted = sendInput(session, command);
+    const sequences = new Map(targets.map(target => [target, target.inputSequence]));
+    session.terminal.focus();
+    return async () => {
+      if (!await inserted || session !== activeSession()) return;
+      // Never send Enter to a new recipient or submit a line edited between clicks.
+      const current = inputTargets(session);
+      if (current.length !== sequences.size || current.some(target => sequences.get(target) !== target.inputSequence)) {
+        return showToast('Targets or input changed. Check the terminals before pressing Enter.');
+      }
+      if (editing) return showToast('Check the existing input before pressing Enter.');
+      if (await sendInput(session, '\r')) recent.record(command);
+      session.terminal.focus();
+    };
+  },
+});
+
 async function sendInput(source, data, commandName) {
-  const targets = recipients(source, sendToAll ? selectedConnectedSessions() : [], sendToAll);
+  const targets = inputTargets(source);
   if (!targets.length) { showToast('No connected target for this input.'); return; }
   if (commandName) $('commandFailure').textContent = '';
-  const failed = await queueInput(targets, data, window.shellx.write);
-  if (!failed.length) return;
+  const queued = queueInput(targets, data, window.shellx.write);
+  for (const target of targets) {
+    if (!terminalReply(data)) target.inputSequence++;
+    if (commandName) target.echo.reset();
+    else target.echo.input(data, recent.enabled ? queued.then(failed => !failed.includes(target)) : null);
+  }
+  const failed = await queued;
+  if (commandName && failed.length < targets.length) recent.record(data.slice(0, -1));
+  if (!failed.length) return true;
   if (commandName) {
     const message = 'Could not queue “' + commandName + '” for ' + failed.map(targetLabel).join(', ');
     $('commandFailure').textContent = message;
@@ -1816,6 +1858,8 @@ function createSessionTab({ id, host, port, username, protocol, profileName, pro
   });
 
   const session = { id, host, port, username, protocol, profileName, profileId, tab, pane, terminal, fit, ciscoHighlighter, status: 'connecting', statusText: `Connecting to ${host}…`, logging: false, logPath: null };
+  session.inputSequence = 0;
+  session.echo = trackEcho(terminal, recent.record);
   session.listEntry = createSessionRow(session, { selectSession, openProfileForm, removeSession });
   $('sessionList').append(session.listEntry.row);
   session.number = nextSessionNumber++;
@@ -2704,6 +2748,8 @@ window.shellx.onSessionEvent((event) => {
     return;
   }
   if (['closed','error','connected'].includes(event.type)) {
+    session.echo.reset();
+    session.inputSequence++;
     session.starting = false;
     closeHostTrust(session.id);
     session.pane.querySelector('.ssh-auth')?.remove();
