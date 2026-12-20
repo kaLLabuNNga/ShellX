@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.9.9](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.9) — 2026-12-20
+
 ### Changed
 
 - Combine the title bar, quick connection controls and session actions in one row. Open connection options from the sliders button beside the turquoise Connect button. Update the connection guide to match.
