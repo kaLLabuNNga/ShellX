@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Refresh the README screenshot and alt text to show the combined title bar in ShellX 0.9.9.
+
 ## [0.9.9](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.9) — 2026-12-20
 
 ### Changed

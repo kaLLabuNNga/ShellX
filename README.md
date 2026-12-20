@@ -6,7 +6,7 @@ Manage switches, routers and servers from one Windows workspace. Connect over SS
 
 **[Download ShellX for Windows](https://github.com/kaLLabuNNga/ShellX/releases/latest)** · [All releases and release notes](https://github.com/kaLLabuNNga/ShellX/releases)
 
-![ShellX on Windows showing saved device profiles and syntax-highlighted output from an example switch session.](docs/shellx-screenshot.png)
+![ShellX on Windows with connection and session controls in one title bar, saved profiles and highlighted switch output.](docs/shellx-screenshot.png)
 
 Choose the Windows installer or extract the portable ZIP and open `ShellX.exe`. ShellX requires the Microsoft Edge WebView2 Runtime. ShellX verifies updates with the Tauri signature. Windows SmartScreen can still show a warning for downloads without a Windows publisher signature.
 
