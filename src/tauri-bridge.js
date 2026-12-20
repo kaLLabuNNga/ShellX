@@ -64,7 +64,7 @@ if (window.__TAURI__) {
     }
   };
   document.querySelector('.topbar').addEventListener('mousedown', e => {
-    if (e.button || e.target.closest('button,input,select,label')) return;
+    if (e.button || (e.target !== e.currentTarget && !e.target.closest('.brand'))) return;
     if (e.detail === 2) current.toggleMaximize(); else current.startDragging();
   });
 }

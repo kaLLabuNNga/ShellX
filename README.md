@@ -12,15 +12,17 @@ Choose the Windows installer or extract the portable ZIP and open `ShellX.exe`. 
 
 ## Connect to a device
 
+Use the sliders button next to **Connect** in the title bar to open **Connection options**.
+
 | Connection | How to start |
 | --- | --- |
-| SSH | Choose **SSH**, enter the IP address or DNS name in the connection bar, and press **Enter** or click **Connect**. Choose a saved login under **Options**, or enter your credentials when prompted. On the first connection, verify the device fingerprint before choosing **Trust and remember**. |
-| Telnet | Choose **Telnet**, enter the address, and press **Enter** or click **Connect**. Sign in at the device prompt or choose a saved login under **Options** for standard username and password prompts. Telnet sends credentials and commands in plain text, so use it only on a trusted network. |
+| SSH | Choose **SSH**, enter the IP address or DNS name in the connection bar, and press **Enter** or click **Connect**. Choose a saved login under **Connection options**, or enter your credentials when prompted. On the first connection, verify the device fingerprint before choosing **Trust and remember**. |
+| Telnet | Choose **Telnet**, enter the address, and press **Enter** or click **Connect**. Sign in at the device prompt or choose a saved login under **Connection options** for standard username and password prompts. Telnet sends credentials and commands in plain text, so use it only on a trusted network. |
 | Serial | Plug in your console adapter, choose **Serial** and select its COM port. **Connection options** lets you refresh the port list and match the device settings. The defaults are 9600 baud, 8 data bits, no parity, 1 stop bit and no flow control. |
 
 If a known SSH device presents a different host key, ShellX shows the old and new SHA-256 fingerprints. Verify the new fingerprint through a trusted channel, such as a serial console, before choosing **Replace trusted key**.
 
-Choose **No saved login** in **Options** to keep quick connections independent of your default account, even after restarting ShellX. Saved profiles use their own login settings. If an SSH password profile has no stored password, enter it in the terminal after host verification. Press **Ctrl+C** at the SSH username or password prompt to cancel without submitting your input.
+Choose **No saved login** in **Connection options** to keep quick connections independent of your default account, even after restarting ShellX. Saved profiles use their own login settings. If an SSH password profile has no stored password, enter it in the terminal after host verification. Press **Ctrl+C** at the SSH username or password prompt to cancel without submitting your input.
 
 For devices that require a second factor after a key, SSH agent or password login, enter the requested response in the session tab. Recognized one-time codes appear as you type. The field is cleared after submission, outside the terminal history and session log.
 
@@ -30,7 +32,7 @@ Choose **Local terminal** in the upper-right session toolbar to start PowerShell
 
 - **Profiles** shows the name, protocol, and address of each saved device in one row. Use **New** to add a profile or folder. Right-click a folder and choose **Open all sessions** to start its profiles and those in its subfolders in parallel. Each tab handles its own login. ShellX prompts for private key files one profile at a time.
 - **Active** lists open sessions. Use **+** beside a session to save it as a profile. Drag the vertical navigation labels or the open tabs to reorder them.
-- **Manage logins** stores reusable credentials and lets you choose a default account. Open it from **Settings → Connections** or **Options**. Saved passwords are encrypted locally using Windows protection.
+- **Manage logins** stores reusable credentials and lets you choose a default account. Open it from **Settings → Connections** or **Connection options**. Saved passwords are encrypted locally using Windows protection.
 - **Commands** keeps frequently used commands in searchable folders. Check the recipients above the list before selecting a command. Right-click a saved command or use the **···** button beside a profile to edit or duplicate it.
 
 ## Back up or transfer your device library

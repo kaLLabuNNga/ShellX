@@ -10,25 +10,20 @@
     <div id="app">
       <header class="topbar">
         <div class="brand"><img src="./shellx-icon.svg" alt="" width="22" height="22" />ShellX</div>
-        <div class="top-actions">
-          <button id="openUpdateSettings" class="small-primary-button top-update" type="button" aria-haspopup="dialog" hidden>Update available</button>
-          <button id="openSettings" class="window-control settings-button" type="button" aria-label="Settings" aria-haspopup="dialog" title="Settings">⚙</button>
-          <div class="window-controls" aria-label="Window controls">
-            <button id="minimizeWindow" class="window-control" type="button" title="Minimize" aria-label="Minimize">—</button>
-            <button id="maximizeWindow" class="window-control" type="button" title="Maximize" aria-label="Maximize">□</button>
-            <button id="closeWindow" class="window-control close-window" type="button" title="Close" aria-label="Close">×</button>
-          </div>
-        </div>
-      </header>
-      <div class="connection-bar">
         <div class="quick-connect">
           <select id="protocol" class="protocol-badge" aria-label="Connection protocol"><option value="ssh">SSH</option><option value="telnet">Telnet</option><option value="serial">Serial</option></select>
-          <input id="host" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hostMatches" class="host-input" placeholder="IP address or DNS name" title="Press Enter to connect" aria-label="IP address or DNS name. Press Enter to connect." />
+          <input id="host" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hostMatches" class="host-input" placeholder="IP address or hostname" title="Press Enter to connect" aria-label="IP address or DNS name. Press Enter to connect." />
           <div id="hostMatches" role="listbox" aria-label="Matching profiles and addresses" hidden></div>
           <select id="serialPort" class="host-input hidden" aria-label="COM port"></select>
-          <button id="quickConnect" class="options-button" type="button" title="Connect" aria-label="Connect">Connect</button>
-          <button id="openConnectionOptions" class="options-button" type="button" title="Connection options" aria-label="Connection options">Options ▾</button>
           <span id="savedLoginSummary" class="hidden"></span>
+          <button id="openConnectionOptions" type="button" title="Connection options" aria-label="Connection options" aria-haspopup="dialog" aria-controls="connectionOptions">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <path d="M3 7h10m4 0h4M3 17h4m4 0h10"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>
+            </svg>
+          </button>
+          <button id="quickConnect" type="button" title="Connect">Connect
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>
+          </button>
         </div>
         <div id="sessionActions" class="session-actions" role="group" aria-label="Session actions">
           <button id="openLocal" type="button" aria-label="Open local terminal" title="Open local terminal"><span class="toolbar-icon" aria-hidden="true">›_</span><span class="toolbar-label">Local terminal</span></button>
@@ -52,7 +47,16 @@
           </button>
         </div>
         <button id="openSessionActions" class="options-button session-actions-trigger" type="button" aria-controls="sessionActions" aria-expanded="true" aria-label="Collapse session actions" title="Collapse session actions"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 4 4 4-4 4"/></svg></button>
-      </div>
+        <div class="top-actions">
+          <button id="openUpdateSettings" class="small-primary-button top-update" type="button" aria-haspopup="dialog" aria-label="Update available" hidden>Update<span> available</span></button>
+          <button id="openSettings" class="window-control settings-button" type="button" aria-label="Settings" aria-haspopup="dialog" title="Settings">⚙</button>
+          <div class="window-controls" aria-label="Window controls">
+            <button id="minimizeWindow" class="window-control" type="button" title="Minimize" aria-label="Minimize">—</button>
+            <button id="maximizeWindow" class="window-control" type="button" title="Maximize" aria-label="Maximize">□</button>
+            <button id="closeWindow" class="window-control close-window" type="button" title="Close" aria-label="Close">×</button>
+          </div>
+        </div>
+      </header>
 
       <div id="workspace" class="workspace panel-open">
         <nav class="side-rail" aria-label="Navigation">
