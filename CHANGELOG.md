@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.9.12](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.12) — 2026-12-21
+
 ### Added
 
 - Review and edit multiline pastes in a compact Safe Paste dialog with a live line count. Single commands paste directly, including with Send to All. Safe Paste strips trailing line breaks by default, cancels if targets or input change and can be turned off in Terminal settings.
