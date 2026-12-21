@@ -9,9 +9,13 @@
 
 ## Testing
 
-- For visual-only changes, build ShellX and briefly inspect the affected UI in both Dark and Light themes. Skip the full test suite for these changes.
-- For smaller behavior changes, run targeted checks for the affected workflow.
-- Run the full test suite before a release or when making substantial functional changes.
+- Choose checks for the current change. Group related edits and check the final result once. Reuse passing results while the relevant code, build inputs and environment are unchanged.
+- For documentation-only changes, review the diff and check formatting and any changed links or commands. Skip app builds and runtime tests.
+- For visual-only changes, build ShellX once and briefly inspect just the affected UI in both Dark and Light themes. Check an interaction only if the styling could affect it. Skip the full suite.
+- For smaller behavior changes, run the matching tests or a focused workflow check. Use the full desktop smoke test only when the affected integration needs it. See [check selection](docs/DEVELOPMENT.md#choose-checks) for examples.
+- Run the full test suite for substantial functional changes and before a release. The normal release script already builds and tests the release candidate. Avoid a duplicate full run immediately before it.
+- Package a local preview only for delivery or packaging work. Reuse the current build. The packager verifies the ZIP internally.
+- Keep successful test output to a short summary. On failure, inspect the relevant diagnostics and rerun affected checks after the fix.
 
 ## Release location
 

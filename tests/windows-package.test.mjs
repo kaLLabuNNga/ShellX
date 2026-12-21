@@ -155,6 +155,10 @@ windows('release can resume before tagging and after promotion without replacing
   assert.notEqual(git('rev-parse','HEAD'), original);
   const pending = 'releases/.pending-v1.0.0-' + git('rev-parse','HEAD');
   assert.ok(fs.existsSync(file(pending + '/latest.json')));
+  const updater = 'ShellX-1.0.0-windows-x64-updater.exe';
+  const manifest = JSON.parse(fs.readFileSync(file(pending + '/latest.json'), 'utf8'));
+  assert.equal(manifest.platforms['windows-x86_64'].url, 'https://github.com/kaLLabuNNga/ShellX/releases/download/v1.0.0/' + updater);
+  assert.deepEqual(fs.readFileSync(file(pending + '/' + updater)), fs.readFileSync(file(installer)));
   assert.deepEqual(fs.readdirSync(file(release)), ['preview']);
   const second = run('promote');
   assert.match(second.stderr, /fixture stopped at promotion/);
@@ -166,4 +170,6 @@ windows('release can resume before tagging and after promotion without replacing
   assert.ok(fs.existsSync(file(release + '/latest.json')));
   const fourth = run('push');
   assert.match(fourth.stderr, /fixture stopped at push/);
+  write(release + '/' + updater, 'modified');
+  assert.match(run('push').stderr, /updater asset differs from the signed installer/);
 });

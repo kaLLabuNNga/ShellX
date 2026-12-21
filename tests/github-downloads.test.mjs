@@ -11,7 +11,8 @@ const zip = asset(2, 'ShellX-1.0.0-windows-x64.zip', 4);
 
 test('one cumulative sample across pages, ignoring unrelated files, drafts and duplicates', async () => {
   const first = [
-    { assets: [setup, zip, asset(3, setup.name + '.sig', 15), asset(4, 'Nodebox-0.7.2-windows-x64.zip', 9)] },
+    { assets: [setup, zip, asset(3, setup.name + '.sig', 15), asset(4, 'Nodebox-0.7.2-windows-x64.zip', 9),
+      asset(8, 'ShellX-1.0.0-windows-x64-updater.exe', 100)] },
     { draft: true, assets: [{ ...zip, id: 5 }] },
     { prerelease: true, assets: [{ ...zip, id: 6 }] },
     ...Array(97).fill({ assets: [] })

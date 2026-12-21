@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:5173;" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:5173 https://eu.i.posthog.com/i/v0/e/;" />
     <title>ShellX</title>
   </head>
   <body>
@@ -200,8 +200,56 @@
 
       <footer class="statusbar">
         <span id="connectionState" class="state-dot"></span><span id="statusText">Ready</span>
+        <span id="connectionDuration" title="Connected for (hours:minutes:seconds)" hidden></span>
         <span id="broadcastStatus" class="hidden"></span><span id="recordingStatus" class="hidden">Logging</span><span class="status-spacer"></span><span id="sessionCount"></span><span id="encoding">UTF-8</span><span id="dimensions">— × —</span>
       </footer>
+
+      <dialog id="safePasteDialog" class="dialog-card" aria-labelledby="pasteTitle" aria-describedby="pasteTargets pasteWarning">
+        <div class="dialog-heading"><h2 id="pasteTitle">Safe Paste</h2><span id="pasteLines"></span></div>
+        <div id="pasteTargets"></div>
+        <textarea id="pastePreview" aria-label="Edit text before pasting" aria-describedby="pasteWarning" spellcheck="false" autocomplete="off" autocapitalize="off" autofocus></textarea>
+        <p id="pasteWarning">Line breaks can run commands immediately.</p>
+        <form class="dialog-actions" method="dialog">
+          <label id="stripPasteRow"><input type="checkbox" id="stripPasteEnding" /> Remove trailing line breaks</label>
+          <button type="submit" class="secondary-button" value="cancel">Cancel</button>
+          <button type="submit" class="small-primary-button" value="paste" id="confirmPaste">Paste</button>
+        </form>
+      </dialog>
+
+      <dialog id="tabColorDialog" class="dialog-card" aria-labelledby="tabColorTitle" aria-describedby="tabColorTarget">
+        <div class="dialog-heading"><h2 id="tabColorTitle">Tab color</h2></div>
+        <div id="tabColorTarget"></div>
+        <div class="profile-color" role="group" aria-labelledby="tabColorTitle">
+          <div class="tab-colors" id="sessionColors"></div>
+          <label>Custom<input type="color" id="sessionTabColor" title="Custom tab color" /></label>
+        </div>
+        <form class="dialog-actions" method="dialog">
+          <label id="saveColorRow"><input type="checkbox" id="saveProfileColor" /> Save as profile color</label>
+          <button type="submit" class="secondary-button" value="cancel">Cancel</button>
+          <button type="submit" class="small-primary-button" value="apply" id="applyTabColor">Apply</button>
+        </form>
+      </dialog>
+
+      <dialog id="usageConsent" class="dialog-card" aria-labelledby="usageTitle" aria-describedby="usageSummary">
+        <div class="dialog-heading"><h2 id="usageTitle">Help improve ShellX</h2></div>
+        <div class="usage-details" id="usageSummary">
+          <p>Share optional usage statistics to help us improve ShellX and guide future development.</p>
+          <p><strong>Your commands, credentials and terminal content are never included.</strong></p>
+          <p>You can change your preference at any time under Settings → Privacy.</p>
+        </div>
+        <details class="usage-details">
+          <summary>Privacy details</summary>
+          <div id="usageDetails">
+            <p>With your permission, ShellX sends app starts, successful connections by protocol, layout choices and the app version to PostHog in the EU. Statistics exclude connection targets, commands, credentials and terminal content.</p>
+            <p>A random ID stored on this device links events from the same installation. PostHog receives your public IP address when ShellX sends statistics.</p>
+            <p>Turning sharing off stops future events and removes the local ID. Previously sent data stays in PostHog. Turning sharing back on creates a new ID.</p>
+          </div>
+        </details>
+        <form class="dialog-actions" method="dialog">
+          <button class="secondary-button" value="decline" autofocus>No thanks</button>
+          <button class="secondary-button" value="allow">Allow statistics</button>
+        </form>
+      </dialog>
 
       <dialog id="settingsDialog" class="dialog-card settings-dialog" aria-labelledby="settingsTitle">
         <header class="settings-header">
@@ -216,6 +264,7 @@
             <button id="settingsLoggingTab" type="button" role="tab" aria-controls="settingsLogging" aria-selected="false" tabindex="-1">Logging</button>
             <button id="settingsRecentTab" type="button" role="tab" aria-controls="settingsRecent" aria-selected="false" tabindex="-1">Recent Commands</button>
             <button id="settingsBackupTab" type="button" role="tab" aria-controls="settingsBackup" aria-selected="false" tabindex="-1">Import &amp; Export</button>
+            <button id="settingsPrivacyTab" type="button" role="tab" aria-controls="settingsPrivacy" aria-selected="false" tabindex="-1">Privacy</button>
             <button id="settingsUpdatesTab" type="button" role="tab" aria-controls="settingsUpdates" aria-selected="false" tabindex="-1">Updates</button>
           </nav>
           <div class="settings-panels">
@@ -227,6 +276,7 @@
             </section>
             <section id="settingsTerminal" role="tabpanel" aria-labelledby="settingsTerminalTab" hidden>
               <h3>Terminal</h3>
+              <label class="settings-row"><span><strong>Safe Paste</strong><small>Review and edit multiline pastes. Strip trailing line breaks from single commands.</small></span><input id="safePasteEnabled" type="checkbox" /></label>
               <div class="settings-row"><span><strong>Terminal customization</strong><small>Font, colors and keyboard shortcuts.</small></span><button class="secondary-button" type="button" id="openTerminalSettings">Customize…</button></div>
               <div class="settings-row"><span><strong>Syntax highlighting</strong><small>Cisco highlighting and custom matches.</small></span><button class="secondary-button" type="button" id="openSyntaxSettings">Configure…</button></div>
             </section>
@@ -253,6 +303,12 @@
               <h3>Import &amp; Export</h3>
               <div class="settings-row"><span><strong>Export backup</strong><small>Save profiles, commands and login assignments.</small></span><button class="secondary-button" type="button" id="openBackupExport">Export…</button></div>
               <div class="settings-row"><span><strong>Import backup</strong><small>Preview and import a saved ShellX backup.</small></span><button class="secondary-button" type="button" id="openBackupImport">Import…</button></div>
+            </section>
+            <section id="settingsPrivacy" role="tabpanel" aria-labelledby="settingsPrivacyTab" hidden>
+              <h3>Privacy</h3>
+              <label class="settings-row"><strong>Share usage statistics</strong><input id="usageEnabled" type="checkbox" aria-describedby="privacyDetails" /></label>
+              <div id="privacyDetails" class="usage-details"></div>
+              <button id="reviewUsageConsent" type="button" class="secondary-button" aria-haspopup="dialog" aria-controls="usageConsent">Show consent dialog again</button>
             </section>
             <section id="settingsUpdates" role="tabpanel" aria-labelledby="settingsUpdatesTab" hidden>
               <h3>Updates</h3>
@@ -307,6 +363,11 @@
         <div id="profileForm" class="profile-form editor-dialog">
           <div class="dialog-heading"><h2 id="profileDialogTitle">Session profile</h2><button id="closeProfileDialog" class="icon-button" type="button" aria-label="Close session profile">×</button></div>
           <label>Profile name<input id="profileName" autofocus maxlength="64" placeholder="e.g. Core switch" /></label>
+          <div class="profile-color" role="group" aria-labelledby="tabColorLabel">
+            <span id="tabColorLabel">Tab color</span>
+            <div id="tabColors" class="tab-colors"></div>
+            <label>Custom<input type="color" id="profileTabColor" title="Custom tab color" /></label>
+          </div>
           <label>Folder<select id="profileFolder"></select></label>
           <label>Host<input id="profileHost" maxlength="253" placeholder="IP address or DNS name" /></label>
           <label>Protocol<select id="profileProtocol"><option value="ssh">SSH</option><option value="telnet">Telnet</option></select></label>

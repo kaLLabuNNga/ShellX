@@ -11,7 +11,7 @@ Manage switches, routers and servers from one Windows workspace. Connect over SS
   <img src="docs/shellx-screenshot.png" alt="ShellX with connection and session controls in one title bar. Recent Commands below the saved profiles lists the three commands shown in the switch terminal.">
 </picture>
 
-Choose the Windows installer or extract the portable ZIP and open `ShellX.exe`. ShellX requires the Microsoft Edge WebView2 Runtime. ShellX verifies updates with the Tauri signature. Windows SmartScreen can still show a warning for downloads without a Windows publisher signature.
+Choose the Windows installer (`-setup.exe`) or extract the portable ZIP and open `ShellX.exe`. The separate `-updater.exe` asset is for in-app updates. ShellX requires the Microsoft Edge WebView2 Runtime. ShellX verifies updates with the Tauri signature. Windows SmartScreen can still show a warning for downloads without a Windows publisher signature.
 
 ## Connect to a device
 
@@ -32,6 +32,10 @@ For devices that require a second factor after a key, SSH agent or password logi
 Choose **Local terminal** in the title bar to start PowerShell on this PC. Local sessions are excluded from **Send to All**.
 
 ## Keep devices and commands organized
+
+In a new or existing profile, choose **Tab color** from eight presets or use **Custom**. The first swatch restores the default. Backups include profile colors. Older ShellX builds may reject backups containing the new color field.
+
+Right-click a tab and choose **Tab color…** to change just that tab until you close it. For a saved connection, check **Save as profile color** to update the profile and all its tabs that follow the profile color. Other tabs with their own colors keep them.
 
 - **Profiles** shows the name, protocol, and address of each saved device in one row. Use **New** to add a profile or folder. Right-click a folder and choose **Open all sessions** to start its profiles and those in its subfolders in parallel. Each tab handles its own login. ShellX prompts for private key files one profile at a time.
 - **Active** lists open sessions. Use **+** beside a session to save it as a profile. Drag the vertical navigation labels or the open tabs to reorder them.
@@ -64,6 +68,14 @@ If a profile or login change fails, check the message and retry. ShellX attempts
 
 ## Work across sessions
 
+The status bar shows the focused session’s connection duration in hours, minutes and seconds. Switching tabs preserves each timer. A reconnect starts a new timer.
+
+**Safe Paste** opens an editor only for multiline text. Check the recipients and edit the commands before choosing **Paste**, or press **Esc** to cancel. ShellX removes trailing line breaks by default. Clear **Remove trailing line breaks** to keep them. Internal line breaks can still execute commands. A change to the targets or their input while the editor is open cancels the paste.
+
+Single commands paste directly without trailing line breaks, including with **Send to All**. For interactive authentication prompts, paste one response at a time. Multiline responses are blocked while Safe Paste is on.
+
+Safe Paste is on by default. Turn it off in **Settings → Terminal** to paste directly with all line breaks intact. It applies to pasting into terminals, including right-click paste and keyboard shortcuts. Saved commands and Recent Commands keep their existing behavior.
+
 Use the **Layout** buttons on the tab bar for a single terminal, two terminals side by side or stacked, or a four-terminal grid. Open **More layouts** with the chevron for 3, 5, 6, 7 or 8 terminals. Selecting a tab that is outside the layout replaces the session in the outlined pane. The previous session stays open. Use the selector below a pane to see full destinations or swap two visible sessions. To run the same command on several devices, turn on **Send to All** and open the target count next to the switch to choose the recipients. Amber icons mark the tabs that will receive input. The selection applies to typed input, the Command Manager and Recent Commands. The bottom status bar shows the focused session’s connection details and the number of open sessions.
 
 Session numbers stay with their tabs when you reorder them. In PowerShell, commands and input stay local. Returning to a connected device resumes group input. Reconnecting preserves the selection. Closing the last device tab turns **Send to All** off.
@@ -85,6 +97,14 @@ Press **Ctrl+F** to search the terminal history. Enable **Global Logging** in th
 Choose a light or dark theme under **Settings → Appearance**. Use **Settings → Terminal** to customize fonts, colors, keyboard shortcuts, or syntax highlighting. Cisco syntax highlighting is enabled by default to help you spot interface names and port states in command output.
 
 Under **Terminal customization**, adjust the font, size, line spacing, cursor, colors and history length. You can also choose keyboard shortcuts and control whether selecting text copies it and right-clicking pastes it.
+
+## Optional usage statistics
+
+The first time you open a version with usage statistics, choose **Allow statistics** or **No thanks**. Escape declines on first launch. ShellX works either way. In **Settings → Privacy**, use the checkbox or select **Show consent dialog again** to review your choice. When you reopen the dialog, Escape keeps your current setting.
+
+After you opt in, ShellX sends app starts, successful connections (SSH, Telnet, serial or local) and layout selections (pane count and stacking) to PostHog EU. Each event includes the app version and a random installation ID so returning installations can be counted. PostHog receives the source IP address as part of the network request. ShellX requests no IP geolocation or person profiles. It sends no connection targets, commands, credentials or terminal contents and does not record screens.
+
+Turning sharing off stops future events and removes the ID locally. Previously sent events remain in PostHog. Turning sharing back on creates a new ID. Neither the ID nor the preference is part of a library backup.
 
 ## Support ShellX
 

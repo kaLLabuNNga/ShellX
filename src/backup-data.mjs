@@ -2,7 +2,7 @@ const commonFields = ['id', 'name'];
 const folderFields = [...commonFields, 'parentId'];
 const recordFields = {
   profileFolders: folderFields,
-  profiles: [...commonFields, 'host', 'port', 'protocol', 'username', 'authType', 'legacyKex', 'reconnectMode', 'logMode', 'logFolder', 'savedLoginId', 'folderId'],
+  profiles: [...commonFields, 'host', 'port', 'protocol', 'username', 'authType', 'legacyKex', 'reconnectMode', 'logMode', 'logFolder', 'savedLoginId', 'folderId', 'tabColor'],
   commandFolders: folderFields,
   commands: [...commonFields, 'command', 'folderId'],
   savedLogins: [...commonFields, 'username']
@@ -13,6 +13,10 @@ const invalidText = /[\u0000-\u001f\u007f]/;
 const invalidCommand = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const idPattern = /^[a-zA-Z0-9._-]{1,128}$/;
 const encoder = new TextEncoder();
+
+export function validTabColor(value) {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+}
 
 export function validHost(host) {
   return typeof host === 'string' && host.length > 0 && !invalidText.test(host) &&
@@ -108,6 +112,7 @@ export function validateBackup(data, { recoverHosts = false } = {}) {
   checkReference(data.defaultLoginId, ids.savedLogins, 'Default login');
   for (const profile of data.profiles) {
     requireValue(profile.legacyKex === undefined || typeof profile.legacyKex === 'boolean', 'invalid legacy SSH setting.');
+    requireValue(profile.tabColor === undefined || validTabColor(profile.tabColor), 'invalid tab color.');
     requireValue(validHost(profile.host) || (recoverHosts && typeof profile.host === 'string' && !invalidText.test(profile.host)),
       'invalid host in “' + profile.name + '”. Edit the profile and correct its host.');
     requireValue(Number.isInteger(profile.port) && profile.port > 0 && profile.port <= 65535, 'invalid port.');

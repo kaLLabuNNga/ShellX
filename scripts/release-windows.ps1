@@ -113,8 +113,9 @@ try {
     $folder = if ($recover) { $pendingFolder } else { $destination }
     $build = !$resume -and !$recover
     $installer = "ShellX-$versionText-windows-x64-setup.exe"
+    $updater = "ShellX-$versionText-windows-x64-updater.exe"
     $zip = "ShellX-$versionText-windows-x64.zip"
-    $files = @($installer, "$installer.sig", $zip, 'latest.json', 'CHANGELOG.md')
+    $files = @($installer, "$installer.sig", $updater, $zip, 'latest.json', 'CHANGELOG.md')
     if ((!$resume -or $recover) -and (Test-Path -LiteralPath $destination) -and
         (Get-ChildItem -LiteralPath $destination -Force | Where-Object { !$_.PSIsContainer -or $_.Name -ne 'preview' })) {
         throw "Local release files already exist in $destination."
@@ -182,12 +183,14 @@ try {
         }
         $temporaryPackage = $folder
         Copy-Item -LiteralPath 'CHANGELOG.md' -Destination (Join-Path $folder 'CHANGELOG.md')
+        # GitHub counts each asset separately. Keep the signed bytes identical.
+        Copy-Item -LiteralPath (Join-Path $folder $installer) -Destination (Join-Path $folder $updater)
         $signature = (Get-Content -LiteralPath (Join-Path $folder "$installer.sig") -Raw).Trim()
         @{
             version = $versionText
             notes = $notes
             pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-            platforms = @{'windows-x86_64' = @{signature = $signature; url = "$releaseUrl/download/$tag/$installer"}}
+            platforms = @{'windows-x86_64' = @{signature = $signature; url = "$releaseUrl/download/$tag/$updater"}}
         } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $folder 'latest.json') -Encoding utf8NoBOM
     }
 
@@ -195,7 +198,10 @@ try {
     $manifestPath = Join-Path $folder 'latest.json'
     $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
     $platform = $manifest.platforms.'windows-x86_64'
-    if ($manifest.version -ne $versionText -or $platform.url -cne "$releaseUrl/download/$tag/$installer" -or
+    if ((Get-FileHash -LiteralPath (Join-Path $folder $installer)).Hash -ne (Get-FileHash -LiteralPath (Join-Path $folder $updater)).Hash) {
+        throw 'The updater asset differs from the signed installer.'
+    }
+    if ($manifest.version -ne $versionText -or $platform.url -cne "$releaseUrl/download/$tag/$updater" -or
         $platform.signature -cne (Get-Content -LiteralPath (Join-Path $folder "$installer.sig") -Raw).Trim()) {
         throw 'The local manifest does not match the installer signature and version.'
     }

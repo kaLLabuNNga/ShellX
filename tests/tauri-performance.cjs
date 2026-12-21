@@ -206,6 +206,10 @@ async function main() {
         WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-address=127.0.0.1 --remote-debugging-port='+debugPort}
     });
     view = await attachWebView(child,debugPort);
+    if (!baseline) {
+      await view.evaluate('document.querySelector("#usageConsent button[value=decline]").click()');
+      await until(() => view.evaluate('localStorage.getItem("shellx.usage.v1") === "off"'), 'declined usage statistics');
+    }
     const tabs = await measureTabs(view);
     console.log(JSON.stringify({tabs}));
     if (!baseline) for (const sample of tabs) {

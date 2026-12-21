@@ -36,6 +36,18 @@ test('review compares the effective import and catches changed or reused login a
   assert.ok(connectionChanges(current, mergeBackup(current, incoming, true).data).some(line => line.includes('replacement')));
 });
 
+test('profile colors survive exports and merges, invalid CSS is rejected', () => {
+  const data = fixture();
+  data.profiles[0].tabColor = '#aBc123';
+  const restored = mergeBackup(empty(), normalizeLocalBackup(data)).data;
+  assert.equal(restored.profiles[0].tabColor, '#aBc123');
+  assert.equal(restored.profiles[1].tabColor, undefined);
+  for (const color of ['red', '#12345678', 'url(test)', null]) {
+    data.profiles[0].tabColor = color;
+    assert.throws(() => validateBackup(data), /tab color/);
+  }
+});
+
 function fixture() {
   const snapshot = empty();
   snapshot.profileFolders = [{id:'outer', name:'Europe', parentId:null}, {id:'inner', name:'Berlin', parentId:'outer'}];

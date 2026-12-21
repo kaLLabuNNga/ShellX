@@ -2,10 +2,13 @@ import './tauri-bridge.js';
 import { libraryTree, fillFolderSelect, createRowSelection } from './library-tree.mjs';
 import { createSessionRow } from './session-list.mjs';
 import { savedCredentials } from './connection-auth.mjs';
-import { canBroadcastTo, recipients, targetLabel, queueInput } from './session-routing.mjs';
-import { normalizeLocalBackup, validateBackup, mergeBackup, validHost } from './backup-data.mjs';
+import { canBroadcastTo, recipients, targetLabel, queueInput, formatDuration } from './session-routing.mjs';
+import { normalizeLocalBackup, validateBackup, mergeBackup, validHost, validTabColor } from './backup-data.mjs';
+import { setupSafePaste } from './safe-paste.mjs';
 import { setupBackupUI } from './backup-ui.js';
 import { setupUpdates } from './update-ui.mjs';
+import { setupUsage } from './usage.mjs';
+import { version } from '../package.json';
 import { persistBackupMetadata, persistEdit } from './backup-storage.mjs';
 import { showHostTrust, closeHostTrust, showAuthFields } from './ssh-prompts.js';
 import { loadSettings, setupTerminalSettings, shortcutMatches, terminalOptions } from './terminal-settings.mjs';
@@ -102,7 +105,7 @@ function bindEditor(dialog, close) {
 }
 
 // Keep focus inside WebView2 when tabbing past the first or last control.
-for (const dialog of document.querySelectorAll('.modal-editor, #savedLoginsDialog')) {
+for (const dialog of document.querySelectorAll('.modal-editor, #savedLoginsDialog, #usageConsent')) {
   dialog.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.isComposing) return;
     // Escape must dismiss only the top dialog, even if WebView2 grouped two openings.
@@ -112,7 +115,7 @@ for (const dialog of document.querySelectorAll('.modal-editor, #savedLoginsDialo
       return;
     }
     if (event.key !== 'Tab') return;
-    const controls = [...dialog.querySelectorAll('button, input, select, textarea')]
+    const controls = [...dialog.querySelectorAll('button, input, select, textarea, summary')]
       .filter(field => field.tabIndex >= 0 && !field.disabled && field.checkVisibility());
     if (event.target !== (event.shiftKey ? controls[0] : controls.at(-1))) return;
     event.preventDefault();
@@ -170,7 +173,7 @@ document.addEventListener('mouseup', event => {
   if (!dialog || event.button !== 0 || !preferences.autoCopy) return;
   let text;
   if (field) {
-    if (field.type === 'password' || field.selectionStart == null) return;
+    if (field.type === 'password' || field.id === 'pastePreview' || field.selectionStart == null) return;
     text = field.value.slice(field.selectionStart, field.selectionEnd);
   } else {
     const selection = window.getSelection();
@@ -199,7 +202,18 @@ function updateMaximizeButton(isMaximized) {
   button.setAttribute('aria-label', label);
 }
 
+let durationTimer;
+function updateDuration() {
+  const session = activeSession();
+  const clock = $('connectionDuration');
+  clock.hidden = session?.status !== 'connected';
+  clock.textContent = clock.hidden ? '' : formatDuration(performance.now() - session.connectedAt);
+}
+
 function setStatus(text, state = 'idle') {
+  clearInterval(durationTimer);
+  updateDuration();
+  if (state === 'connected') durationTimer = setInterval(updateDuration, 1000);
   $('statusText').textContent = text;
   $('statusText').title = text;
   $('connectionState').className = `state-dot ${state}`;
@@ -388,6 +402,7 @@ function loadProfiles() {
       return [{
         id: profile.id,
         name: profile.name,
+        ...(validTabColor(profile.tabColor) ? { tabColor: profile.tabColor } : {}),
         host: profile.host,
         port,
         protocol: profile.protocol === 'telnet' ? 'telnet' : 'ssh',
@@ -789,7 +804,14 @@ function openFolderSessions(items) {
   for (const profile of items) void connectProfile(profile);
 }
 
+function applyTabColor(tab, color) {
+  tab.classList.toggle('colored-tab', Boolean(color));
+  tab.style.setProperty('--tab-color', color || '');
+}
+
 function renderProfiles() {
+  const colors = new Map(profiles.map(profile => [profile.id, profile.tabColor]));
+  for (const session of sessions.values()) applyTabColor(session.tab, session.tabColor ?? colors.get(session.profileId));
   const list = $('profileList');
   const fragment = document.createDocumentFragment();
   const query = $('profileSearch').value.trim().toLocaleLowerCase();
@@ -855,6 +877,62 @@ function renderProfiles() {
   $('profileEmpty').classList.toggle('hidden', list.childElementCount > 0);
 }
 
+function setupTabColorPicker(swatches, input) {
+  function select(color = '') {
+    input.value = color || '#4285d4';
+    input.dataset.color = color.toLowerCase();
+    for (const button of swatches.children) {
+      button.setAttribute('aria-pressed', String(button.dataset.color === input.dataset.color));
+    }
+  }
+  for (const [name, color] of Object.entries({
+    Default: '', Red: '#e05252', Orange: '#ed8b2f', Yellow: '#d9ac22', Green: '#28ae70',
+    Teal: '#16b3bf', Blue: '#4285d4', Purple: '#a270e5', Pink: '#de629e'
+  })) {
+    const swatch = document.createElement('button');
+    swatch.type = 'button';
+    swatch.title = name;
+    swatch.setAttribute('aria-label', name);
+    swatch.dataset.color = color;
+    swatch.style.backgroundColor = color;
+    swatch.onclick = () => select(color);
+    swatches.append(swatch);
+  }
+  input.oninput = () => select(input.value);
+  return select;
+}
+
+const selectTabColor = setupTabColorPicker($('tabColors'), $('profileTabColor'));
+const selectSessionColor = setupTabColorPicker($('sessionColors'), $('sessionTabColor'));
+
+function openTabColor(session) {
+  const dialog = $('tabColorDialog');
+  const profile = profiles.find(item => item.id === session.profileId);
+  $('tabColorTarget').textContent = targetLabel(session);
+  $('saveColorRow').hidden = !profile;
+  $('saveProfileColor').checked = false;
+  selectSessionColor(session.tabColor ?? profile?.tabColor);
+  dialog.returnValue = '';
+  dialog.onclose = async () => {
+    dialog.onclose = null;
+    if (dialog.returnValue !== 'apply' || sessions.get(session.id) !== session) return;
+    const color = $('sessionTabColor').dataset.color;
+    if (profile && $('saveProfileColor').checked) {
+      if (!profiles.includes(profile) || libraryBusy) return showToast('Profile changed. Please try again.');
+      const updated = { ...profile };
+      if (color) updated.tabColor = color;
+      else delete updated.tabColor;
+      if (!await editLibrary({ profiles: profiles.map(item => item === profile ? updated : item) })) return;
+      delete session.tabColor;
+    } else {
+      // An empty override explicitly clears a profile color for just this tab.
+      session.tabColor = color === (profile?.tabColor || '') ? undefined : color;
+    }
+    applyTabColor(session.tab, color);
+  };
+  dialog.showModal();
+}
+
 async function openProfileForm(profile = null, sourceSession = null) {
   $('profileError').textContent = '';
   try {
@@ -865,6 +943,7 @@ async function openProfileForm(profile = null, sourceSession = null) {
   $('profileName').value = profile?.name || sourceSession?.host || '';
   $('profileHost').value = profile?.host || sourceSession?.host || $('host').value.trim();
   const original = profile || profiles.find(item => item.id === sourceSession?.profileId);
+  selectTabColor(sourceSession?.tabColor ?? original?.tabColor);
   $('profileReconnectMode').value = original?.reconnectMode || 'inherit';
   $('profileLogMode').value = profile?.logMode || 'inherit';
   $('profileLogFolder').value = profile?.logFolder || '';
@@ -1517,6 +1596,8 @@ function inputTargets(source) {
   return recipients(source, sendToAll ? selectedConnectedSessions() : [], sendToAll);
 }
 
+const pasteIntoSession = setupSafePaste($, activeSession, inputTargets, showToast);
+
 const recent = setupRecentCommands({
   get: $, showToast,
   save: command => openCommandForm({ command }),
@@ -1728,6 +1809,7 @@ function refreshAfterClose() {
 function createSessionTab({ id, host, port, username, protocol, profileName, profileId }) {
   const tab = document.createElement('button');
   tab.className = 'tab';
+  if (profileId) applyTabColor(tab, profiles.find(profile => profile.id === profileId)?.tabColor);
   tab.draggable = true;
   tab.addEventListener('dragstart', event => {
     event.dataTransfer.setData('application/x-shellx-tab', id);
@@ -1759,6 +1841,7 @@ function createSessionTab({ id, host, port, username, protocol, profileName, pro
     return [
       ['Restart session', () => reconnectSession(id, true), !session.reconnecting && ['connected','error','closed'].includes(session.status)],
       ['Duplicate session', () => duplicateSession(session)],
+      ['Tab color…', () => openTabColor(session)],
       ['Save as profile…', () => openProfileForm(null, session), !['serial','local'].includes(session.protocol)],
       ['Save terminal output…', () => exportTerminal(session)],
       ['Close session', () => removeSession(id)]
@@ -1809,20 +1892,18 @@ function createSessionTab({ id, host, port, username, protocol, profileName, pro
     const text = terminal.getSelection();
     if (text) window.shellx.writeClipboardText(text).catch(error => showToast(`Could not copy selection: ${error.message}`));
   }
-  async function pasteClipboard() {
-    const current = sessions.get(id);
-    if (!current || (current.status !== 'connected' && !current.authPrompt)) return;
-    try {
-      const text = await window.shellx.readClipboardText();
-      if (text && sessions.get(id) === current) terminal.paste(text);
-    } catch (error) { showToast(`Could not paste from the clipboard: ${error.message}`); }
-  }
+  // Capture native paste before xterm consumes it.
+  screen.addEventListener('paste', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    void pasteIntoSession(sessions.get(id), event.clipboardData?.getData('text/plain'));
+  }, true);
   terminal.attachCustomKeyEventHandler((event) => {
     if (shortcutMatches(event, preferences.copyKey) || shortcutMatches(event, preferences.pasteKey)) {
       event.preventDefault();
       if (event.type === 'keydown' && !event.repeat) {
         if (shortcutMatches(event, preferences.copyKey)) copySelection();
-        else void pasteClipboard();
+        else void pasteIntoSession(sessions.get(id));
       }
       return false;
     }
@@ -1851,7 +1932,7 @@ function createSessionTab({ id, host, port, username, protocol, profileName, pro
   pane.addEventListener('contextmenu', async (event) => {
     if (event.target.closest('.ssh-auth')) return;
     event.preventDefault();
-    if (preferences.rightPaste) await pasteClipboard();
+    if (preferences.rightPaste) await pasteIntoSession(sessions.get(id));
   });
   terminal.onData((data) => {
     const current = sessions.get(id);
@@ -2408,6 +2489,7 @@ document.querySelectorAll('[data-split-count]').forEach((button) => {
   button.addEventListener('click', () => {
     stackedSplit = Boolean(button.dataset.stacked);
     setSplitSessionCount(count);
+    usage.layout(count, stackedSplit);
     const session = activeSession();
     if (session) focusSession(session);
     else (button.closest('#splitMenu') ? $('splitView') : button).focus();
@@ -2593,6 +2675,7 @@ $('saveProfile').addEventListener('click', async () => {
   }
   const folderId = $('profileFolder').value || null;
   const profile = { id: profileId, name, host, port, protocol, username, authType: safeAuthType, folderId, savedLoginId, reconnectMode: $('profileReconnectMode').value, logMode: $('profileLogMode').value, logFolder: $('profileLogFolder').value };
+  if ($('profileTabColor').dataset.color) profile.tabColor = $('profileTabColor').value;
   const next = editingProfileId ? profiles.map(item => item.id === profileId ? profile : item) : [...profiles, profile];
   if (await editLibrary({ profiles: next }, secret)) closeProfileForm();
 });
@@ -2769,6 +2852,7 @@ window.shellx.onSessionEvent((event) => {
     showToast('Logging failed for ' + session.host + ': ' + event.message);
   }
   if (event.type === 'connected') {
+    usage.connected(session.protocol);
     if (!['serial','local'].includes(session.protocol)) {
       recentHosts = [session.host, ...recentHosts.filter(h => h.toLowerCase() !== session.host.toLowerCase())].slice(0,40);
       try { localStorage.setItem('shellx.recentHosts', JSON.stringify(recentHosts)); }
@@ -2776,6 +2860,7 @@ window.shellx.onSessionEvent((event) => {
     }
     session.authPrompt = null;
     session.status = 'connected';
+    session.connectedAt = performance.now();
     session.sentSize = null;
     setLoggingState(session, Boolean(event.logPath), event.logPath);
     session.username = event.username || session.connectionRequest?.username || '';
@@ -2850,3 +2935,4 @@ window.shellx.onSessionEvent((event) => {
 const terminalAreaObserver = new ResizeObserver(() => scheduleActiveTerminalFit());
 terminalAreaObserver.observe($('terminals'));
 window.addEventListener('resize', scheduleActiveTerminalFit);
+const usage = setupUsage($, version, showToast);

@@ -4,7 +4,19 @@
 
 ### Added
 
+- Review and edit multiline pastes in a compact Safe Paste dialog with a live line count. Single commands paste directly, including with Send to All. Safe Paste strips trailing line breaks by default, cancels if targets or input change and can be turned off in Terminal settings.
+- Choose a preset or custom tab color per profile, including in backups. Right-click a tab to change its color for that session or save it to the profile.
+- Show elapsed connection time for the focused session in the status bar and restart it on reconnect.
+- Document and test multiline editing, direct paste, cancellation and temporary or saved tab colors.
 - Sync cumulative ShellX installer and portable ZIP download counts by version from public GitHub releases to PostHog EU daily and on manual workflow runs.
+- Ask once before sharing optional ShellX usage statistics. Expand Privacy details to read about PostHog EU, the data sent and the random installation ID. Settings → Privacy lets users reopen the consent dialog or stop sharing and remove the local ID. Escape keeps the current choice when reviewing consent.
+- Document the limited event fields and cover consent, withdrawal and event filtering in automated tests.
+
+### Changed
+
+- Clarify which local checks to run for each type of change, when to reuse a build and how to avoid repeating preview ZIP checks. Release checks are unchanged.
+- Give Recent Commands a slim, rounded scrollbar in both themes and keep it clear of the sidebar resize handle.
+- Route future Windows in-app updates through a separate GitHub asset so they no longer increase the setup download count. Verify the update copy against the signed installer and test that the download dashboard excludes it. Existing release counts stay unchanged.
 
 ## [0.9.11](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.11) — 2026-12-21
 

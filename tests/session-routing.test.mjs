@@ -1,6 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canBroadcastTo, recipients, targetLabel, queueInput } from '../src/session-routing.mjs';
+import { canBroadcastTo, recipients, targetLabel, queueInput, formatDuration } from '../src/session-routing.mjs';
+import { pasteReview } from '../src/safe-paste.mjs';
+
+test('duration counts whole seconds and does not wrap at midnight', () => {
+  assert.equal(formatDuration(999), '00:00:00');
+  assert.equal(formatDuration(3661999), '01:01:01');
+  assert.equal(formatDuration(360000000), '100:00:00');
+});
+
+test('safe paste prompts only for multiple lines after stripping trailing returns', () => {
+  assert.equal(pasteReview('show clock').warn, false);
+  for (const ending of ['\n', '\r', '\r\n']) {
+    assert.deepEqual(pasteReview('show clock  ' + ending.repeat(2)),
+      { body: 'show clock  ', lines: 1, trailing: true, warn: false });
+    assert.equal(pasteReview(ending.repeat(2)).lines, 0);
+    assert.equal(pasteReview(ending + 'command').warn, true);
+    const body = ['a', '', 'b'].join(ending);
+    assert.deepEqual(pasteReview(body), { body, lines: 3, trailing: false, warn: true });
+    assert.equal(pasteReview(body + ending.repeat(3)).body, body);
+  }
+});
 
 const a = { id: 'a', number: 7, profileName: 'Core', protocol: 'ssh', host: 'router', port: 22, status: 'connected' };
 const b = { ...a, id: 'b', number: 8, port: 23 };

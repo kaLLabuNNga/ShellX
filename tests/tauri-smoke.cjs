@@ -148,6 +148,7 @@ async function testEditorsAndLayouts(evaluate, send, reload) {
 async function testLibraryAndRouting(evaluate, reload) {
   await evaluate(`(() => {
     const profiles = [22, 23].map(port => ({id:'device-' + port, name:'Core', host:'router', port, folderId:'lab'}));
+    profiles[0].tabColor = '#e05252';
     profiles.push({id:'broken', name:'Repair me', host:'bad host', port:22});
     localStorage.setItem('shellx.profiles', JSON.stringify(profiles));
     localStorage.setItem('shellx.profile-folders', JSON.stringify([{id:'lab', name:'Lab', parentId:null}]));
@@ -212,6 +213,37 @@ async function testLibraryAndRouting(evaluate, reload) {
   }; connected(1)`);
   await evaluate('connected(0)');
   await until(() => evaluate(`document.querySelectorAll('.tab.connected').length === 2`), 'parallel connections');
+  assert.ok(await evaluate(`document.querySelector('.tab.colored-tab').style.getPropertyValue('--tab-color') === '#e05252'
+    && el('connectionDuration').checkVisibility() && el('connectionDuration').textContent.startsWith('00:00:')`));
+  await evaluate(`
+    window.shellx.getProfilePassword = async () => null;
+    document.querySelector('[data-profile-id="device-22"] .profile-action').click();
+  `);
+  assert.equal(await evaluate("el('profileTabColor').value"), '#e05252');
+  await evaluate(`el('tabColors').querySelector('[title="Blue"]').click(); click('saveProfile')`);
+  await until(() => evaluate(`!el('profileDialog').open && document.querySelector('.tab.colored-tab').style.getPropertyValue('--tab-color') === '#4285d4'
+    && JSON.parse(localStorage.getItem('shellx.profiles'))[0].tabColor === '#4285d4'`), 'updated profile color on open tab');
+  await evaluate(`
+    window.colorTab = document.querySelector('.tab.colored-tab');
+    window.openColor = tab => {
+      tab.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true}));
+      [...document.querySelectorAll('.manager-context-menu:popover-open button')].find(b => b.textContent === 'Tab color…').click();
+    };
+    openColor(colorTab);
+    el('sessionColors').querySelector('[title="Green"]').click();
+    click('applyTabColor');
+  `);
+  await until(() => evaluate("colorTab.style.getPropertyValue('--tab-color') === '#28ae70'"), 'session color override');
+  assert.ok(await evaluate("JSON.parse(localStorage.getItem('shellx.profiles'))[0].tabColor === '#4285d4'"));
+  await evaluate("openColor(colorTab);el('sessionColors').querySelector('[title=Default]').click();el('tabColorDialog').requestClose()");
+  await until(() => evaluate("!el('tabColorDialog').onclose"), 'cancel tab color');
+  assert.equal(await evaluate("colorTab.style.getPropertyValue('--tab-color')"), '#28ae70');
+  await evaluate(`openColor(colorTab);el('sessionTabColor').value='#135792';
+    el('sessionTabColor').dispatchEvent(new Event('input'));click('saveProfileColor');click('applyTabColor')`);
+  await until(() => evaluate(`colorTab.style.getPropertyValue('--tab-color') === '#135792'
+    && JSON.parse(localStorage.getItem('shellx.profiles'))[0].tabColor === '#135792'`), 'custom color saved from tab');
+  await evaluate("openColor(colorTab);el('sessionColors').querySelector('[title=Default]').click();click('applyTabColor')");
+  await until(() => evaluate("!colorTab.classList.contains('colored-tab')"), 'default override for one tab');
   await evaluate(`click('sendToAll'); click('sendToAllTargets'); el('sendTargetList').lastElementChild.querySelector('input').click()`);
   assert.ok(await evaluate(`el('commandTargets').textContent.includes('new-router:22') && !el('commandTargets').textContent.includes('router:23')`));
   await evaluate(`document.querySelector('.command-send').click()`);
@@ -268,7 +300,49 @@ async function testLibraryAndRouting(evaluate, reload) {
   await evaluate(`click('recentEnabled'); click('recentClear'); el('recentConfirm').querySelector('[value="clear"]').click()`);
   await until(() => evaluate("el('recentClear').disabled && !el('recentList').querySelector('button')"), 'clear recent commands');
   await evaluate("el('settingsDialog').close()");
+  await evaluate(`
+    window.pasteFixture = text => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', text);
+      document.querySelector('.terminal-pane.active .xterm-helper-textarea')
+        .dispatchEvent(new ClipboardEvent('paste',{clipboardData, bubbles:true, cancelable:true}));
+    };
+    replay.length = 0;
+    pasteFixture('show clock');
+  `);
+  await until(() => evaluate("!el('safePasteDialog').open && replay.length === 2 && replay.every(item => item[1] === 'show clock')"), 'single line broadcasts directly');
+  await evaluate("replay.length = 0; pasteFixture('one\\ntwo')");
+  assert.ok(await evaluate("el('safePasteDialog').open && el('pasteTargets').textContent.includes('router:23') && !replay.length"));
+  await evaluate("el('safePasteDialog').requestClose()");
+  await until(() => evaluate("!el('pastePreview').value"), 'cancel clears clipboard preview');
+  await evaluate("pasteFixture('one\\r\\ntwo\\n');click('sendToAll');click('confirmPaste')");
+  await until(() => evaluate("el('toast').textContent.includes('Paste canceled')"), 'changed targets cancel paste');
+  assert.equal(await evaluate("replay.length"), 0);
+  await evaluate("pasteFixture('show clock\\r\\n')");
+  assert.ok(await evaluate("!el('safePasteDialog').open"));
+  await until(() => evaluate("replay.length === 1 && replay[0][1] === 'show clock'"), 'paste without trailing return');
+  await evaluate("pasteFixture('one\\ntwo');window.editPaste = value => {el('pastePreview').value = value;el('pastePreview').dispatchEvent(new Event('input'))}");
+  assert.ok(await evaluate("document.activeElement === el('pastePreview') && el('pastePreview').value === 'one\\ntwo' && el('stripPasteRow').hidden"));
+  await evaluate("editPaste('')");
+  assert.ok(await evaluate("el('confirmPaste').disabled"));
+  await evaluate("editPaste('edited\\nsecond\\nthird\\n')");
+  assert.ok(await evaluate("el('pasteLines').textContent === '3 lines' && el('stripPasteEnding').checked && !el('stripPasteRow').hidden"));
+  await evaluate("click('confirmPaste')");
+  await until(() => evaluate("replay.length === 2 && replay[1][1] === 'edited\\rsecond\\rthird' && !el('pastePreview').value"), 'paste edited text only');
+  await evaluate("pasteFixture('one\\ntwo\\r\\n');click('stripPasteEnding');click('confirmPaste')");
+  await until(() => evaluate("replay.length === 3 && replay[2][1] === 'one\\rtwo\\r'"), 'opt into pasting trailing return');
+  await evaluate("click('safePasteEnabled');pasteFixture('direct\\npaste\\n')");
+  assert.ok(await evaluate("!el('safePasteDialog').open && replay[3][1] === 'direct\\rpaste\\r' && localStorage.getItem('shellx.safePaste') === 'false'"));
+  await evaluate("click('safePasteEnabled')");
+  await evaluate(`
+    window.shellx.readClipboardText = async () => 'show clock\\n'.repeat(1000) + 'last command';
+    document.querySelector('.terminal-pane.active').dispatchEvent(new MouseEvent('contextmenu', {bubbles:true,cancelable:true}));
+  `);
+  await until(() => evaluate("el('safePasteDialog').open && el('pastePreview').value.endsWith('last command')"), 'right click shows the full paste');
+  await evaluate("el('safePasteDialog').requestClose()");
+  await until(() => evaluate("!el('pastePreview').value && replay.length === 4"), 'dismissed long paste sends nothing');
   await evaluate(`click('closeAllSessions'); opened.forEach(item => item.resolve())`);
+  assert.ok(await evaluate("el('connectionDuration').hidden"));
   assert.ok(await evaluate(`el('sendToAll').getAttribute('aria-pressed') === 'false' && !document.querySelector('.tab')`));
   await evaluate(`(() => {
     window.fixturePassword = null;
@@ -307,6 +381,79 @@ async function testLoginIsolation(evaluate, send, sshPort, attempts) {
       catch { return false; }
     }, 'login fixture reload');
   };
+  assert.ok(await evaluate('document.querySelector("#usageConsent").matches(":modal")'));
+  await evaluate('document.querySelector("#usageConsent").requestClose()');
+  await until(() => evaluate('localStorage.getItem("shellx.usage.v1") === "off"'), 'dismissed consent');
+  await reload();
+  assert.equal(await evaluate('document.querySelector("#usageConsent").open'), false);
+  await send('Page.enable');
+  const mock = await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    window.stats = [];
+    const originalFetch = window.fetch;
+    window.fetch = (url, options) => {
+      if (!String(url).includes('posthog.com')) return originalFetch(url, options);
+      stats.push(JSON.parse(options.body));
+      return Promise.resolve(new Response());
+    };
+  ` });
+  await evaluate('localStorage.removeItem("shellx.usage.v1")');
+  await reload();
+  assert.ok(await evaluate(`(() => {
+    const dialog = document.querySelector('#usageConsent');
+    const details = dialog.querySelector('details');
+    if (details.open || dialog.innerText.includes('PostHog')) return false;
+    details.querySelector('summary').click();
+    return details.open && dialog.innerText.includes('PostHog') && dialog.innerText.includes('IP address')
+      && dialog.matches(':modal') && localStorage.getItem('shellx.usage.v1') === null;
+  })()`));
+  assert.deepEqual(await evaluate('stats'), []);
+  await evaluate('document.querySelector("#usageConsent button[value=allow]").click()');
+  await until(() => evaluate('stats.length === 1'), 'opted-in start');
+  const first = await evaluate('stats[0]');
+  assert.equal(first.event, 'app_started');
+  assert.match(first.distinct_id, /^[a-f0-9-]{36}$/);
+  await reload();
+  assert.equal(await evaluate('stats[0].distinct_id'), first.distinct_id);
+  await evaluate(`
+    document.querySelector('#openSettings').click();
+    document.querySelector('#settingsPrivacyTab').click();
+  `);
+  const review = choice => evaluate(`(async () => {
+    const button = document.querySelector('#reviewUsageConsent');
+    const dialog = document.querySelector('#usageConsent');
+    button.focus();
+    button.click();
+    if (!dialog.matches(':modal') || dialog.querySelector('details').open) return false;
+    dialog.querySelector('summary').click();
+    const closed = new Promise(resolve => dialog.addEventListener('close', resolve, {once:true}));
+    if ('${choice}' === 'dismiss') dialog.requestClose();
+    else dialog.querySelector('button[value="${choice}"]').click();
+    await closed;
+    if (!document.querySelector('#settingsDialog').matches(':modal') || document.activeElement !== button) return false;
+    return [document.querySelector('#usageEnabled').checked, localStorage.getItem('shellx.usage.v1'), stats.length];
+  })()`);
+  assert.deepEqual(await review('allow'), [true, first.distinct_id, 1]);
+  assert.deepEqual(await review('dismiss'), [true, first.distinct_id, 1]);
+  assert.deepEqual(await review('decline'), [false, 'off', 1]);
+  assert.deepEqual(await review('dismiss'), [false, 'off', 1]);
+  const [enabled, renewedId, eventCount] = await review('allow');
+  assert.ok(enabled && renewedId !== first.distinct_id && eventCount === 1);
+  await evaluate("document.querySelector('#reviewUsageConsent').click()");
+  for (const type of ['rawKeyDown', 'keyUp']) {
+    await send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  }
+  assert.ok(await evaluate(`document.querySelector('#settingsDialog').matches(':modal')
+    && !document.querySelector('#usageConsent').open && document.activeElement.id === 'reviewUsageConsent'`));
+  assert.equal(await evaluate('localStorage.getItem("shellx.usage.v1")'), renewedId);
+  await evaluate(`
+    document.querySelector('#usageEnabled').click();
+    document.querySelector('#settingsDialog').close();
+    document.querySelector('[data-split-count="2"]').click();
+  `);
+  assert.equal(await evaluate('stats.length'), 1);
+  assert.equal(await evaluate('localStorage.getItem("shellx.usage.v1")'), 'off');
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: mock.identifier });
+  await reload();
   await testEditorsAndLayouts(evaluate, send, reload);
   await testLibraryAndRouting(evaluate, reload);
   await evaluate(`(() => {
