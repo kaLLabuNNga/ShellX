@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Sync cumulative ShellX installer and portable ZIP download counts by version from public GitHub releases to PostHog EU daily and on manual workflow runs.
+
 ## [0.9.11](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.11) — 2026-12-21
 
 ### Changed
