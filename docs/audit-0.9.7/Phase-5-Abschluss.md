@@ -2,8 +2,6 @@
 
 12. Dezember 2026 · Windows x64 · WebView2 · Arbeitsstand auf Basis von 0.9.7
 
-**Die lokale Vorschau liegt unter [releases/v0.9.7/preview/](../../releases/v0.9.7/preview/).** Für einen direkten Test genügt die dortige `ShellX.exe`. Der Installer und die portable ZIP-Datei sind unsignierte Vorschauen. Die Versionsnummer bleibt 0.9.7. Es wurde kein Release veröffentlicht.
-
 ## Ergebnis für die 16 Befunde
 
 Die Nummern beziehen sich auf das [ursprüngliche Audit](ShellX-Audit-0.9.7.md). Die damaligen Beobachtungen bleiben als Vergleich erhalten.
@@ -29,7 +27,7 @@ Die Nummern beziehen sich auf das [ursprüngliche Audit](ShellX-Audit-0.9.7.md).
 
 ## Direkter Vergleich mit 0.9.7
 
-Beide Programme wurden mit getrennten lokalen Testprofilen ausgeführt. Die Testversion wurde aus demselben Arbeitsstand gebaut, der dem Quellarchiv beiliegt. Die [Messung aus Phase 3](Phase-3-Performance.md) hat einen anderen Ausgangsstand. Hier ist die Vergleichsbasis die vorhandene veröffentlichte 0.9.7.
+Beide Programme wurden mit getrennten lokalen Testprofilen ausgeführt. Die [Messung aus Phase 3](Phase-3-Performance.md) hat einen anderen Ausgangsstand. Hier ist die Vergleichsbasis die veröffentlichte Version 0.9.7.
 
 | Messung | 0.9.7 | Vorschau |
 | --- | ---: | ---: |
@@ -55,10 +53,3 @@ Je fünf Tabwechsel bei 900 × 600 Pixeln, gemessen bis zur Layoutabfrage. Für 
 - Der [Pakettest](../../tests/windows-package.test.mjs) verwendet ein temporäres Git-Projekt, einen Testschlüssel und simulierte Netzwerkbefehle. Er prüft auch den Rückbau der Versionsänderungen bei fehlgeschlagener Verifikation und die Übernahme eines vorhandenen Vorschauordners.
 - 35 JavaScript-Tests, 6 Rust-Tests, der [Windows-Integrationstest](../../tests/tauri-smoke.cjs) und alle 20 [Lastfälle](../../tests/tauri-performance.cjs) der Vorschau bestanden. Die [Entwicklerdokumentation](../DEVELOPMENT.md) enthält die Aufrufe.
 - Das Starten der portablen Ausgabe kann auf das reguläre ShellX-Benutzerprofil zugreifen. Die automatisierten Tests verwendeten isolierte Profile. Den Installer habe ich erstellt und nicht ausgeführt. Eine Installation, ein echtes Update, eine Veröffentlichung, physische Netzwerk- und COM-Geräte sowie ein Langzeitbetrieb waren nicht Teil der Prüfung.
-- Vor einer Veröffentlichung ist der Arbeitsstand auf `main` zu prüfen. Die schon vor dem Audit unversionierte Datei `shellx-github-avatar.png` gehört nicht zur Vorschau. Die Freigabeprüfung erwartet einen sauberen Arbeitsbaum.
-
-SHA-256 der portablen `ShellX.exe` im Vorschauordner
-
-```text
-C6C6D5178611F89AF47E90A69F90A45080D71E35EA16D56223F6F993B80D21D1
-```

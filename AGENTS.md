@@ -19,7 +19,7 @@
 
 ## Release location
 
-- Always place every local release and test build delivered to the user in a versioned subfolder of the project-root `releases` directory. In the maintainer checkout this is `C:\Users\tinok\Documents\GitHub\ShellX\releases`. Keep this location fixed across tooling and runtime changes.
+- Always place every local release and test build delivered to the user in a versioned subfolder of the project-root `releases` directory. Keep this location fixed across tooling and runtime changes.
 - Link to the executable or archive in that folder when delivering a build. Use a separate preview subfolder for unreleased changes to an already published version.
 
 ## Update command

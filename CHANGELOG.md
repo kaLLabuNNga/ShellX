@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Removed
+
+- Remove a redundant portable build ignore rule, a machine-specific release path and obsolete local preview, workspace and tooling notes from the project instructions and the 0.9.7 audit.
+
 ## [0.9.12](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.12) — 2026-12-21
 
 ### Added

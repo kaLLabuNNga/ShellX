@@ -147,7 +147,7 @@ Der Rust-Befehl kann bei einer inzwischen geschlossenen Sitzung „false“ lief
 
 Der Überschreibschutz gilt bei der Paketierung nur mit `--updater`. Ein normaler portabler Build oder `--sign` kann gleichnamige lokale Dateien im Versionsordner ersetzen. Ein Abbruch nach dem Kopieren der Dateien und vor dem Tag kann den nächsten regulären Release-Lauf am gefüllten Ordner stoppen. Der ZIP-Prüfschritt vergleicht nur Dateinamen. Das Vorschau-Quellarchiv berücksichtigt neue, noch nicht von Git erfasste Anwendungsdateien außerhalb der kurzen Ausnahmeliste nicht.
 
-**Korrektur und Nachtest** — Veröffentlichte Versionsverzeichnisse für alle Paketierungsvarianten schützen. Ergebnisse zunächst vollständig prüfen und anschließend zusammen übernehmen. Tests in temporären Verzeichnissen für vorhandene Version, Fehler vor dem Tag, Wiederaufnahme und neue unversionierte Quellmodule vorsehen. Der aktuelle Checkout enthält bereits die unversionierte Datei `shellx-github-avatar.png`. Der reguläre Release-Lauf würde bei diesem Arbeitsstand an der Prüfung in `scripts/release-windows.ps1:85` stoppen. Die Datei blieb unverändert.
+**Korrektur und Nachtest** — Veröffentlichte Versionsverzeichnisse für alle Paketierungsvarianten schützen. Ergebnisse zunächst vollständig prüfen und anschließend zusammen übernehmen. Tests in temporären Verzeichnissen für vorhandene Version, Fehler vor dem Tag, Wiederaufnahme und neue unversionierte Quellmodule vorsehen.
 
 ## Architektur und weitere Messungen
 
@@ -173,8 +173,6 @@ Die Rust-Module trennen Verbindungsverwaltung, SSH, Telnet und seriellen Transpo
 | Konsistenz der Umsetzung | 3/4 | Gute Grundstruktur, uneinheitliche Dialoge und Statusanzeigen |
 | **Gesamt** | **12/20** | **Gezielte Überarbeitung erforderlich** |
 
-Als UI-Arbeitsschritte bieten sich `$impeccable harden` für Dialogzustände, `$impeccable clarify` für Empfänger, `$impeccable optimize` für Listen, `$impeccable adapt` für enge Ansichten und abschließend `$impeccable polish` an. Danach mit `$impeccable audit` erneut prüfen. Die Schritte lassen sich einzeln oder zusammen ausführen.
-
 ## Prüfnachweise und Grenzen
 
 - **14 von 14 JavaScript-Tests** und **4 von 4 Rust-Tests** bestanden. Rust lief offline mit festgeschriebenen Abhängigkeiten in einer temporären Kopie im Debug-Profil. Der erste Versuch scheiterte beim Linken im langen Sandbox-Pfad. Der Lauf unter dem kürzeren temporären Pfad war erfolgreich.
@@ -182,4 +180,3 @@ Als UI-Arbeitsschritte bieten sich `$impeccable harden` für Dialogzustände, `$
 - **WebView2** mit separaten Testprofilen, simulierten Verbindungen und Tastatureingaben. Gerenderte Ansichten bei 1360 × 860 und 900 × 600 CSS-Pixeln, Dark und Light. [Einstellungen](settings.png) · [Profil](profile.png) · [Befehle](commandDark.png) · [Acht Sitzungen in Dark](eight.png). Keine physische Touchprüfung, kein Screenreader-Test und keine vollständige Prüfung aller Windows-Skalierungen.
 - **Lokale Release-Dateien** geprüft. Die getestete EXE ist bytegleich mit der lokalen portablen 0.9.7. Installer-Signatur einschließlich Versionsbindung, URL und Signatur im Manifest, Changelog sowie ZIP-Inventar stimmen. Zusätzlich wurden die vier ZIP-Dateiinhalte einzeln mit ihren lokalen Gegenstücken verglichen. Kein neuer Installer, kein Live-Update, keine Veröffentlichung und kein Abgleich mit den aktuell auf GitHub ausgelieferten Bytes.
 - **Weitere Grenzen** — Keine realen Kundengeräte, kein absichtlich herbeigeführter Ausfall des Windows-Anmeldespeichers, keine Dauerlastmessung und kein externer Abgleich sämtlicher Abhängigkeiten gegen Sicherheitsmeldungen. Der Bericht erfasst eigene Codepfade und die beschriebenen Laufzeittests.
-- **Arbeitsstand** — Während des Audits blieben Projektdateien, Version, Changelog und Git-Index unverändert. Diese Kopie des Berichts und die verlinkten Screenshots wurden anschließend unter `docs/audit-0.9.7/` abgelegt.

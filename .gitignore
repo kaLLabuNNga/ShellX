@@ -13,7 +13,6 @@ dist/
 release/
 releases/
 release-portable/
-release-portable-update/
 release-portable-*/
 *.log
 .DS_Store
