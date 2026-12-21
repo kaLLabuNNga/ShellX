@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.9.11](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.11) — 2026-12-21
+
 ### Changed
 
 - Group session and logging actions in the title bar and show Global Logging as an on/off switch in both themes.
