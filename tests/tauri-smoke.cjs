@@ -79,13 +79,29 @@ async function testEditorsAndLayouts(evaluate, send, reload) {
     window.panes = () => [...document.querySelectorAll('.terminal-pane.active')]
       .sort((a,b) => a.style.order - b.style.order)
       .map(p => p.querySelector('.pane-footer > button')?.title);
-    window.layout = selector => document.querySelector(selector).click();
+    window.layout = selector => {
+      const option = document.querySelector(selector);
+      if (option.closest('#splitMenu')) click('splitView');
+      if (!option.checkVisibility()) throw Error('Layout unavailable: ' + selector);
+      option.click();
+      if (option.getAttribute(option.closest('#splitMenu') ? 'aria-checked' : 'aria-pressed') !== 'true'
+          || el('splitMenu').checkVisibility()) throw Error('Invalid layout selection: ' + selector);
+    };
     click('sendToAll');
   `);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.view-controls > [data-split-count]')]
+    .map(b => b.dataset.stacked ? 'stacked' : Number(b.dataset.splitCount))`), [1, 2, 'stacked', 4]);
   for (const count of [2, 'stacked', 3, 4, 5, 6, 7, 8, 2]) {
     const selector = count === 'stacked' ? '[data-stacked]' : '[data-split-count="' + count + '"]';
     const before = await evaluate(`layout('${selector}'); panes()`);
     assert.equal(before.length, Number(count) || 2);
+    if ([3, 5, 6, 7, 8].includes(count)) {
+      assert.equal(await evaluate("el('splitView').querySelectorAll('i:not(.empty)').length"), count);
+      await evaluate("click('splitView')");
+      assert.equal(await evaluate('document.activeElement.dataset.splitCount'), String(count));
+      await press('Escape', 27);
+      assert.equal(await evaluate('document.activeElement.id'), 'splitView');
+    }
     assert.equal(await evaluate("getComputedStyle(el('toast')).bottom"), '68px');
     const changed = await evaluate(`(() => {
       const index = Number(document.querySelector('.terminal-pane.current').style.order);

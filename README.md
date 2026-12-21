@@ -64,7 +64,7 @@ If a profile or login change fails, check the message and retry. ShellX attempts
 
 ## Work across sessions
 
-Use **Layout** to watch up to eight terminals at once. Selecting a tab that is outside the layout replaces the session in the outlined pane. The previous session stays open. Use the selector below a pane to see full destinations or swap two visible sessions. To run the same command on several devices, turn on **Send to All** and open the target count next to the switch to choose the recipients. Amber icons mark the tabs that will receive input. The selection applies to typed input, the Command Manager and Recent Commands. The bottom status bar shows the focused session’s connection details and the number of open sessions.
+Use the **Layout** buttons on the tab bar for a single terminal, two terminals side by side or stacked, or a four-terminal grid. Open **More layouts** with the chevron for 3, 5, 6, 7 or 8 terminals. Selecting a tab that is outside the layout replaces the session in the outlined pane. The previous session stays open. Use the selector below a pane to see full destinations or swap two visible sessions. To run the same command on several devices, turn on **Send to All** and open the target count next to the switch to choose the recipients. Amber icons mark the tabs that will receive input. The selection applies to typed input, the Command Manager and Recent Commands. The bottom status bar shows the focused session’s connection details and the number of open sessions.
 
 Session numbers stay with their tabs when you reorder them. In PowerShell, commands and input stay local. Returning to a connected device resumes group input. Reconnecting preserves the selection. Closing the last device tab turns **Send to All** off.
 

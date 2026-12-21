@@ -26,27 +26,43 @@
           </button>
         </div>
         <div id="sessionActions" class="session-actions" role="group" aria-label="Session actions">
-          <button id="openLocal" type="button" aria-label="Open local terminal" title="Open local terminal"><span class="toolbar-icon" aria-hidden="true">›_</span><span class="toolbar-label">Local terminal</span></button>
-          <div class="send-all-control">
-            <button id="sendToAll" class="send-all-button" type="button" aria-pressed="false" title="Send to All: Off" aria-label="Send to All: Off"><span class="toolbar-icon" aria-hidden="true">⇉</span><span id="sendToAllLabel" class="toolbar-label">Send to All</span></button>
-            <button id="sendToAllTargets" type="button" aria-expanded="false" aria-controls="sendTargetPanel" hidden>
-              <span id="sendToAllCount"></span><span id="sendToAllTargetLabel" class="toolbar-label">targets</span>
-              <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="m2 3.5 3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <div class="action-group" role="group" aria-label="Sessions">
+            <button id="openLocal" type="button" aria-label="Open local terminal" title="Open local terminal">
+              <svg class="toolbar-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>
+              <span class="toolbar-label">Local terminal</span>
             </button>
-            <section id="sendTargetPanel" class="send-target-panel" aria-labelledby="sendTargetHeading" hidden>
-              <h2 id="sendTargetHeading">Send to All targets</h2>
-              <div id="sendTargetList"></div>
-              <div id="sendTargetSummary" aria-live="polite"></div>
-            </section>
+            <div class="send-all-control">
+              <button id="sendToAll" type="button" aria-pressed="false" title="Send to All: Off" aria-label="Send to All: Off">
+                <svg class="toolbar-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.7" fill="currentColor"/><path d="M7.6 7.7a6.1 6.1 0 0 0 0 8.6M16.4 7.7a6.1 6.1 0 0 1 0 8.6M4.6 4.7a10.4 10.4 0 0 0 0 14.6M19.4 4.7a10.4 10.4 0 0 1 0 14.6"/></svg>
+                <span id="sendToAllLabel" class="toolbar-label">Send to All</span>
+              </button>
+              <button id="sendToAllTargets" type="button" aria-expanded="false" aria-controls="sendTargetPanel" hidden>
+                <span id="sendToAllCount"></span><span id="sendToAllTargetLabel" class="toolbar-label">targets</span>
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="m2 3.5 3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <section id="sendTargetPanel" class="send-target-panel" aria-labelledby="sendTargetHeading" hidden>
+                <h2 id="sendTargetHeading">Send to All targets</h2>
+                <div id="sendTargetList"></div>
+                <div id="sendTargetSummary" aria-live="polite"></div>
+              </section>
+            </div>
+            <button id="closeAllSessions" type="button" title="Close all sessions" aria-label="Close all sessions" disabled>
+              <svg class="toolbar-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="7" y="3" width="14" height="14" rx="2.4"/><path d="M3 7v12a2 2 0 0 0 2 2h12M11.5 7.5l5 5m0-5-5 5"/></svg>
+              <span class="toolbar-label">Close All</span>
+            </button>
           </div>
-          <button id="closeAllSessions" class="close-all-button" type="button" title="Close all sessions" aria-label="Close all sessions" disabled><span class="toolbar-icon" aria-hidden="true">××</span><span class="toolbar-label">Close All</span></button>
-          <button id="globalLogging" class="logging-button" type="button" aria-label="Global Logging" aria-pressed="false" title="Global Logging"><span aria-hidden="true">◎</span><span class="toolbar-label">Global Logging</span></button>
-          <button id="logging" class="logging-button" type="button" title="Start logging" aria-label="Start logging" disabled>
-            <span class="record-dot" aria-hidden="true"></span>
-            <span class="toolbar-label">Start logging</span>
-          </button>
+          <div class="action-group" role="group" aria-label="Logging">
+            <button id="globalLogging" type="button" aria-label="Global Logging" aria-pressed="false" title="Global Logging">
+              <span class="logging-switch" aria-hidden="true"></span>
+              <span class="toolbar-label">Global Logging</span>
+            </button>
+            <button id="logging" type="button" title="Start logging" aria-label="Start logging" disabled>
+              <svg class="toolbar-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></svg>
+              <span class="toolbar-label">Start logging</span>
+            </button>
+          </div>
         </div>
-        <button id="openSessionActions" class="options-button session-actions-trigger" type="button" aria-controls="sessionActions" aria-expanded="true" aria-label="Collapse session actions" title="Collapse session actions"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 4 4 4-4 4"/></svg></button>
+        <button id="openSessionActions" class="session-actions-trigger" type="button" aria-controls="sessionActions" aria-expanded="true" aria-label="Collapse session actions" title="Collapse session actions"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 4 4 4-4 4"/></svg></button>
         <div class="top-actions">
           <button id="openUpdateSettings" class="small-primary-button top-update" type="button" aria-haspopup="dialog" aria-label="Update available" hidden>Update<span> available</span></button>
           <button id="openSettings" class="window-control settings-button" type="button" aria-label="Settings" aria-haspopup="dialog" title="Settings">⚙</button>
@@ -146,18 +162,22 @@
               <nav id="tabList" class="tab-list" aria-label="Open sessions"></nav>
               <button id="scrollTabsRight" class="tab-scroll" type="button" aria-label="Scroll session tabs right" aria-controls="tabList" title="Scroll tabs right" hidden><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 4 4 4-4 4"/></svg></button>
             </div>
-            <div class="view-controls">
-              <button id="splitView" class="split-button" type="button" aria-expanded="false" title="Layout: 1 session" aria-label="Layout: 1 session">Layout ▾</button>
-              <div id="splitMenu" class="split-menu hidden" role="menu" aria-label="Split view layout">
-                <button type="button" data-split-count="1" role="menuitem">Single view</button>
-                <button type="button" data-split-count="2" role="menuitem">Side by side</button>
-                <button type="button" data-split-count="2" data-stacked="true" role="menuitem">Stacked</button>
-                <button type="button" data-split-count="3" role="menuitem">3 sessions</button>
-                <button type="button" data-split-count="4" role="menuitem">4 sessions</button>
-                <button type="button" data-split-count="5" role="menuitem">5 sessions</button>
-                <button type="button" data-split-count="6" role="menuitem">6 sessions</button>
-                <button type="button" data-split-count="7" role="menuitem">7 sessions</button>
-                <button type="button" data-split-count="8" role="menuitem">8 sessions</button>
+            <div class="view-controls" role="group" aria-label="Layout">
+              <span class="layout-label">Layout</span>
+              <button type="button" data-split-count="1" title="Single view" aria-label="Single view"></button>
+              <button type="button" data-split-count="2" title="Side by side" aria-label="Side by side"></button>
+              <button type="button" data-split-count="2" data-stacked="true" title="Stacked" aria-label="Stacked"></button>
+              <button type="button" data-split-count="4" title="4 sessions" aria-label="4 sessions"></button>
+              <button id="splitView" type="button" aria-expanded="false" aria-haspopup="menu" aria-controls="splitMenu" title="More layouts" aria-label="More layouts">
+                <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg>
+              </button>
+              <div id="splitMenu" class="split-menu hidden" role="menu" aria-label="More layouts">
+                <div class="split-heading" aria-hidden="true">More layouts <span>Sessions</span></div>
+                <button type="button" data-split-count="3" role="menuitemradio" aria-label="3 sessions">3</button>
+                <button type="button" data-split-count="5" role="menuitemradio" aria-label="5 sessions">5</button>
+                <button type="button" data-split-count="6" role="menuitemradio" aria-label="6 sessions">6</button>
+                <button type="button" data-split-count="7" role="menuitemradio" aria-label="7 sessions">7</button>
+                <button type="button" data-split-count="8" role="menuitemradio" aria-label="8 sessions">8</button>
               </div>
             </div>
           </div>

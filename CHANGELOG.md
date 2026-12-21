@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- Group session and logging actions in the title bar and show Global Logging as an on/off switch in both themes.
+- Add direct controls for single, side-by-side, stacked and four-session layouts. Show the remaining five layouts in a visual picker and indicate the selected arrangement in the tab bar.
+- Extend WebView checks for layout selection, previews and keyboard focus.
+
 ## [0.9.10](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.9.10) — 2026-12-20
 
 ### Added

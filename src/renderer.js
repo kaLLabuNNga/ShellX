@@ -1397,13 +1397,17 @@ function scheduleActiveTerminalFit() {
 
 function updateSplitViewButton() {
   const button = $('splitView');
-  const orientation = splitSessionCount === 2 ? (stackedSplit ? ' stacked' : ' side by side') : '';
-  const label = splitSessionCount === 1 ? 'Layout: 1 session' : 'Layout: ' + splitSessionCount + ' sessions' + orientation;
-  button.textContent = splitSessionCount === 1 ? 'Layout ▾' : 'Layout ' + splitSessionCount + ' ▾';
-  button.classList.toggle('active', splitSessionCount > 1);
-  button.title = label;
-  button.setAttribute('aria-label', label);
-  document.querySelectorAll('[data-split-count]').forEach((item) => item.classList.toggle('active', Number(item.dataset.splitCount) === splitSessionCount && Boolean(item.dataset.stacked) === stackedSplit));
+  button.querySelector('.layout-preview')?.remove();
+  for (const item of document.querySelectorAll('[data-split-count]')) {
+    const selected = Number(item.dataset.splitCount) === splitSessionCount && Boolean(item.dataset.stacked) === stackedSplit;
+    const inMenu = $('splitMenu').contains(item);
+    item.setAttribute(inMenu ? 'aria-checked' : 'aria-pressed', String(selected));
+    if (!selected) continue;
+    if (inMenu) button.prepend(item.querySelector('.layout-preview').cloneNode(true));
+    button.classList.toggle('active', inMenu);
+    button.title = 'More layouts · Current: ' + item.getAttribute('aria-label');
+    button.setAttribute('aria-label', button.title);
+  }
 }
 
 function setSplitSessionCount(count) {
@@ -2385,7 +2389,7 @@ $('splitView').addEventListener('click', () => {
   const open = menu.classList.contains('hidden');
   menu.classList.toggle('hidden', !open);
   $('splitView').setAttribute('aria-expanded', String(open));
-  if (open) (menu.querySelector('.active') || menu.firstElementChild).focus();
+  if (open) (menu.querySelector('[aria-checked="true"]') || menu.querySelector('button')).focus();
 });
 document.querySelectorAll('[data-split-count]').forEach((button) => {
   const count = Number(button.dataset.splitCount);
@@ -2394,14 +2398,19 @@ document.querySelectorAll('[data-split-count]').forEach((button) => {
   preview.setAttribute('aria-hidden', 'true');
   const cols = button.dataset.stacked || count === 1 ? 1 : count <= 4 ? 2 : count <= 6 ? 3 : 4;
   preview.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)';
-  for (let i = 0; i < count; i++) preview.append(document.createElement('i'));
+  const cells = cols * Math.ceil(count / cols);
+  for (let i = 0; i < cells; i++) {
+    const cell = document.createElement('i');
+    if (i >= count) cell.className = 'empty';
+    preview.append(cell);
+  }
   button.prepend(preview);
   button.addEventListener('click', () => {
     stackedSplit = Boolean(button.dataset.stacked);
     setSplitSessionCount(count);
     const session = activeSession();
     if (session) focusSession(session);
-    else $('splitView').focus();
+    else (button.closest('#splitMenu') ? $('splitView') : button).focus();
   });
 });
 document.addEventListener('click', (event) => {
