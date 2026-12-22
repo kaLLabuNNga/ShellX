@@ -102,6 +102,52 @@ windows('failed updater verification leaves the version folder untouched', t => 
   assert.deepEqual(fs.readdirSync(file('releases')), []);
 });
 
+windows('release plans distinguish features from maintenance and never select a major automatically', t => {
+  const {file, write, options} = fixture(t);
+  const plan = (notes, current = '0.9.12', version = '') => {
+    const changelog = '## Unreleased\r\n\r\n' + notes + '\r\n\r\n## [0.9.12]\r\n### Added\r\n- Earlier feature\r\n';
+    const metadata = JSON.stringify({version:current});
+    write('CHANGELOG.md', changelog);
+    write('package.json', metadata);
+    const result = spawnSync('pwsh', ['-NoProfile','-NonInteractive','-Command', `
+      $env:GH_TOKEN = 'fixture'
+      function gh {
+        $global:LASTEXITCODE = 0
+        if ($args[0] -ne 'api') { throw 'Unexpected publication' }
+        if ($args[1].EndsWith('/latest')) { 'v0.9.12' }
+        elseif ($args[1].EndsWith('/releases')) { '[[]]' }
+        else { '{"visibility":"public"}' }
+      }
+      function git {
+        $global:LASTEXITCODE = 0
+        if ($args[0] -ne 'remote') { throw 'Unexpected Git operation' }
+        'https://github.com/kaLLabuNNga/ShellX.git'
+      }
+      & ./scripts/release-windows.ps1 -Plan ${version ? '-Version ' + version : ''}
+    `], options);
+    assert.equal(fs.readFileSync(file('CHANGELOG.md'), 'utf8'), changelog);
+    assert.equal(fs.readFileSync(file('package.json'), 'utf8'), metadata);
+    return result;
+  };
+  const features = '### Fixed\n- Fix reconnect\n\n### Added\n- SFTP file manager';
+  const maintenance = '### Added\r\n\r\n### Changed\r\n- Adjust spacing\r\n### Fixed\r\n- Fix reconnect';
+  for (const [notes, expected, current, version] of [
+    [features, /Minor .*v0\.10\.0\)/],
+    [maintenance, /Patch .*v0\.9\.13\)/],
+    ['### Removed\n- Remove unused code', /Patch .*v0\.9\.13\)/],
+    ['### Added\n\n### Fixed', /v0\.9\.12 is already published/],
+    [maintenance, /Prepared .*v0\.10\.0\)/, '0.10.0'],
+    [features, /Explicit .*v1\.0\.0\)/, '0.9.12', '1.0.0'],
+  ]) {
+    const result = plan(notes, current, version);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, expected);
+  }
+  const implicitMajor = plan(features, '1.0.0');
+  assert.notEqual(implicitMajor.status, 0);
+  assert.match(implicitMajor.stderr, /major release requires explicit approval/);
+});
+
 // No remote is configured in the fixture. The script runs with stubbed build and
 // network commands. Only local Git operations and the package checks are real.
 windows('release can resume before tagging and after promotion without replacing a preview', t => {

@@ -14,6 +14,10 @@ if (window.__TAURI__) {
   const decoders = new Map();
   window.shellx = {
     getVersion,
+    sftp: (sessionId, request) => invoke('sftp', { sessionId, request }),
+    sftpChunk: (sessionId, token, data) => core.invoke('sftp_chunk', data, {
+      headers: { 'x-session': sessionId, 'x-chunk': token },
+    }),
     canInstallUpdates: async () => (await getBundleType()) === BundleType.Nsis,
     checkForUpdate: () => check({ timeout: 10000 }),
     openDownloads: () => invoke('open_downloads'),

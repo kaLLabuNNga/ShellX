@@ -9,6 +9,7 @@ const path = require('node:path');
 const { Server, AgentProtocol, utils } = require('ssh2');
 
 const { attachWebView, listen, until } = require('./webview.cjs');
+const { serveFiles, testFiles } = require('./sftp.cjs');
 
 async function testEditorsAndLayouts(evaluate, send, reload) {
   async function press(key, code, modifiers = 0) {
@@ -637,7 +638,12 @@ async function test() {
       else auth.reject(['password']);
     });
     client.on('ready', () => client.on('session', accept => {
-      accept().on('pty', allow => allow?.()).on('shell', allow => {
+      const session = accept();
+      session.on('sftp', allow => {
+        // Reproduce servers that expand the channel window before confirming SFTP.
+        client._protocol.channelWindowAdjust(session._chanInfo.outgoing.id, 65536);
+        serveFiles(allow);
+      }).on('pty', allow => allow?.()).on('shell', allow => {
         const stream = allow();
         stream.on('data', data => stream.write(data));
       });
@@ -704,7 +710,8 @@ async function test() {
       toggle.click();
       if (!actions.hidden || toggle.getAttribute('aria-expanded') !== 'false' || localStorage.getItem('shellx.session-actions-expanded') !== 'false') return false;
       toggle.click();
-      return !settings.open && !actions.hidden && document.querySelectorAll('.side-rail .rail-icon').length === 3;
+      return !settings.open && !actions.hidden && document.querySelector('#openSftp').disabled &&
+        [...document.querySelectorAll('.side-rail .rail-button')].every(button => button.querySelector('.rail-icon'));
     })()`), 'settings dialog, collapsible session actions and rail icons');
     await evaluate(`document.querySelector('#openSettings').click(); document.querySelector('#settingsUpdatesTab').click();`);
     const runningVersion = await evaluate('window.__TAURI__.app.getVersion()');
@@ -865,6 +872,7 @@ async function test() {
       await evaluate('document.querySelector("#findClose").click();true');
       const id = await evaluate('window.smokeId');
       assert.ok(id, 'active session ID');
+      if (protocol === 'ssh') await testFiles(evaluate, send);
       const sample = 'ShellX-é-' + randomUUID();
       await evaluate('window.shellx.write(' + JSON.stringify(id) + ',' + JSON.stringify(sample) + ')');
       await until(() => evaluate('window.smokeOutput.includes(' + JSON.stringify(sample) + ')'), protocol + ' terminal echo');

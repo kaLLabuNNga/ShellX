@@ -19,6 +19,21 @@ function Get-Releases {
     foreach ($page in $pages) { $page }
 }
 
+function Get-ReleaseIncrement([string]$Notes) {
+    # Only populated sections count. A feature takes precedence over maintenance.
+    $increment = 'None'
+    $section = ''
+    foreach ($line in ($Notes -split '\r?\n')) {
+        if ($line -match '^###\s+(.+?)\s*$') {
+            $section = $Matches[1]
+        } elseif ($line.Trim()) {
+            if ($section -eq 'Added') { return 'Minor' }
+            $increment = 'Patch'
+        }
+    }
+    return $increment
+}
+
 function Assert-Assets($Release, [string]$Folder, [string[]]$Names) {
     foreach ($asset in $Release.assets) {
         if ($asset.name -notin $Names -or $asset.state -ne 'uploaded') { throw "Unexpected asset $($asset.name)." }
@@ -68,18 +83,37 @@ try {
     $changelog = Get-Content -LiteralPath 'CHANGELOG.md' -Raw
     $pending = [regex]::Match($changelog, '(?ms)^## Unreleased\r?\n(.*?)(?=^## |\z)')
     if (!$pending.Success) { throw 'CHANGELOG.md needs an Unreleased section.' }
-    $next = if ($Version) { [version]$Version } elseif ($current -gt $publishedVersion) { $current }
-        elseif ($pending.Groups[1].Value.Trim()) { [version]::new($publishedVersion.Major, $publishedVersion.Minor, $publishedVersion.Build + 1) }
-        else { $publishedVersion }
+    $increment = Get-ReleaseIncrement $pending.Groups[1].Value
+    if ($Version) {
+        $next = [version]$Version
+        $reason = 'Explicit version'
+    } elseif ($current -gt $publishedVersion) {
+        if ($current.Major -gt $publishedVersion.Major) {
+            throw "A major release requires explicit approval. Use -Version $currentText to select it."
+        }
+        $next = $current
+        $reason = 'Prepared project version'
+    } elseif ($increment -eq 'Minor') {
+        $next = [version]::new($publishedVersion.Major, $publishedVersion.Minor + 1, 0)
+        $reason = 'Minor release for new features under Added'
+    } elseif ($increment -eq 'Patch') {
+        $next = [version]::new($publishedVersion.Major, $publishedVersion.Minor, $publishedVersion.Build + 1)
+        $reason = 'Patch release for maintenance changes'
+    } else {
+        $next = $publishedVersion
+    }
     $versionText = $next.ToString(3)
     $tag = "v$versionText"
     if ($next -lt $publishedVersion -or $next -lt $current) { throw 'The release version would go backwards.' }
-    if ($next -gt $publishedVersion -and !$pending.Groups[1].Value.Trim() -and $changelog -notmatch "(?m)^## \[$([regex]::Escape($versionText))\]") {
+    if ($next -gt $publishedVersion -and $increment -eq 'None' -and $changelog -notmatch "(?m)^## \[$([regex]::Escape($versionText))\]") {
         throw "Add release notes to Unreleased before publishing $tag."
     }
     if ($Plan) {
         if ($next -eq $publishedVersion) { Write-Output "$tag is already published. A run would synchronize main and verify the live feed." }
-        else { Write-Output "Would build, test, sign and publish $tag and push main and the tag to $releaseRepo." }
+        else {
+            Write-Output "$reason ($latest -> $tag)."
+            Write-Output "Would build, test, sign and publish $tag and push main and the tag to $releaseRepo."
+        }
         return
     }
 
@@ -131,7 +165,7 @@ try {
             if ([regex]::Matches($text, $pattern).Count -ne 1) { throw "Unexpected version in $file." }
             [IO.File]::WriteAllText((Resolve-Path -LiteralPath $file), [regex]::Replace($text, $pattern, { param($m) $m.Groups[1].Value + $versionText + $m.Groups[2].Value }))
         }
-        if ($pending.Groups[1].Value.Trim()) {
+        if ($increment -ne 'None') {
             $eol = if ($changelog.Contains("`r`n")) { "`r`n" } else { "`n" }
             $date = Get-Date -Format 'yyyy-MM-dd'
             $section = "## Unreleased$eol$eol## [$versionText]($releaseUrl/tag/$tag) — $date$eol$eol$($pending.Groups[1].Value.Trim())$eol$eol"

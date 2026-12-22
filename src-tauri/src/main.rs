@@ -4,6 +4,7 @@ mod backup;
 mod desktop;
 mod local;
 mod session;
+mod sftp;
 mod ssh;
 mod wire;
 
@@ -14,6 +15,8 @@ fn main() {
         .manage(desktop::Desktop::default())
         .manage(backup::Backups::default())
         .invoke_handler(tauri::generate_handler![
+            sftp::sftp,
+            sftp::sftp_chunk,
             backup::backup_export,
             backup::backup_open,
             backup::backup_preview,

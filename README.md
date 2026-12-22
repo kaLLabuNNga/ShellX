@@ -31,6 +31,18 @@ For devices that require a second factor after a key, SSH agent or password logi
 
 Choose **Local terminal** in the title bar to start PowerShell on this PC. Local sessions are excluded from **Send to All**.
 
+## Transfer files over SSH
+
+Select a connected SSH tab and click **SFTP** in the left rail. The server must support the SFTP subsystem. **Sidebar** keeps the terminal beside the server files. **Split** shows both folders above a resizable terminal. **Files** expands the transfer queue. Click **SFTP** again to return to the terminal.
+
+Double-click a folder to open it. Select files or folders with **Ctrl+click**, then choose **Download** or **Upload**. Double-clicking a regular file starts a transfer immediately. Downloads go to your Windows Downloads folder until you choose another folder.
+
+Drag a selection between the two file lists to copy it. Drop on a folder to copy into it, or elsewhere in the list to use the current directory. You can also drag files and folders from Windows Explorer into the server list. In **Sidebar**, drag server items onto **Download to**, or use **… → Upload folder** to choose a local folder.
+
+Each folder has one queue entry and includes its empty subfolders. ShellX skips links and special files in the two file lists. An existing destination with the same name stops that item. Cancelling leaves completed files and folders in place.
+
+Switching views or tabs leaves transfers running. Pause, resume or cancel them in **Transfers**. Disconnecting ends the queue for that session. An interrupted upload may leave a temporary `.part` file on the server.
+
 ## Keep devices and commands organized
 
 In a new or existing profile, choose **Tab color** from eight presets or use **Custom**. The first swatch restores the default. Backups include profile colors. Older ShellX builds may reject backups containing the new color field.

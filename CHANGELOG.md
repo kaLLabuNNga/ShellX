@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Added
+
+- Browse remote and local files over an existing SSH connection in Sidebar, Split or Files view. Queue uploads and downloads, pause or cancel transfers and manage folders without leaving ShellX.
+- Copy entire folders, including empty subfolders, with a single queue entry. Drag selections between SFTP panes or drop files and folders from Windows Explorer onto the server.
+
+### Changed
+
+- Select minor releases for new features and patch releases for maintenance from the unreleased changelog. Show the reason in the release plan and require an explicit version for major releases.
+- Document the SFTP workflow and cover transfers against a local SSH test server, including drag and drop, pause, resume and existing-file protection.
+
+### Fixed
+
+- Wait for the SFTP subsystem reply when a server adjusts the SSH channel window first. This prevents a false “Server declined SFTP” error.
+
 ### Removed
 
 - Remove a redundant portable build ignore rule, a machine-specific release path and obsolete local preview, workspace and tooling notes from the project instructions and the 0.9.7 audit.

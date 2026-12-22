@@ -16,7 +16,7 @@ struct TrustQuestion {
     answer: tokio::sync::oneshot::Sender<String>,
 }
 
-struct Verify {
+pub(crate) struct Verify {
     questions: tokio::sync::mpsc::Sender<TrustQuestion>,
     accepted: Option<String>,
     endpoint: String,
@@ -316,6 +316,7 @@ pub async fn run(
             _ => {}
         }
     }
+    let _files_lifetime = crate::sftp::attach(s, conn);
     ready.connected(s, port.into(), &user);
     loop {
         tokio::select! {

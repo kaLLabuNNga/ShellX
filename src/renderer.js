@@ -1,4 +1,5 @@
 import './tauri-bridge.js';
+import { setupSftp } from './sftp.js';
 import { libraryTree, fillFolderSelect, createRowSelection } from './library-tree.mjs';
 import { createSessionRow } from './session-list.mjs';
 import { savedCredentials } from './connection-auth.mjs';
@@ -33,6 +34,7 @@ let activeSessionId = null;
 let selectedKey = null;
 let toastTimer;
 let managerOpen = true;
+const files = setupSftp({ activeSession, showToast, scheduleActiveTerminalFit, updateManagerPanel });
 let activeManager = 'sessions';
 let editingCommandId = null;
 let commands = loadCommands();
@@ -335,25 +337,27 @@ function enableManagerResize() {
 }
 
 function updateManagerPanel() {
-  $('workspace').classList.toggle('panel-open', managerOpen);
+  const visible = managerOpen && !files.visible();
+  $('workspace').classList.toggle('panel-open', visible);
   const titles = { active: 'Active Sessions', sessions: 'Saved profiles', commands: 'Command Manager' };
   $('managerTitle').textContent = titles[activeManager] || titles.sessions;
   $('managerPanel').setAttribute('aria-label', $('managerTitle').textContent);
   $('activeManager').classList.toggle('hidden', activeManager !== 'active');
-  $('openActive').classList.toggle('active', managerOpen && activeManager === 'active');
-  $('openActive').setAttribute('aria-pressed', String(managerOpen && activeManager === 'active'));
+  $('openActive').classList.toggle('active', visible && activeManager === 'active');
+  $('openActive').setAttribute('aria-pressed', String(visible && activeManager === 'active'));
   $('sessionManager').classList.toggle('hidden', activeManager !== 'sessions');
   $('commandManager').classList.toggle('hidden', activeManager !== 'commands');
-  $('openSessions').classList.toggle('active', managerOpen && activeManager === 'sessions');
-  $('openCommands').classList.toggle('active', managerOpen && activeManager === 'commands');
-  $('openSessions').setAttribute('aria-pressed', String(managerOpen && activeManager === 'sessions'));
-  $('openCommands').setAttribute('aria-pressed', String(managerOpen && activeManager === 'commands'));
+  $('openSessions').classList.toggle('active', visible && activeManager === 'sessions');
+  $('openCommands').classList.toggle('active', visible && activeManager === 'commands');
+  $('openSessions').setAttribute('aria-pressed', String(visible && activeManager === 'sessions'));
+  $('openCommands').setAttribute('aria-pressed', String(visible && activeManager === 'commands'));
   scheduleActiveTerminalFit();
 }
 
 const profileRows = createRowSelection();
 
 function renderSessionManager() {
+  files.sync();
   $('activeCount').textContent = sessions.size ? ' ' + sessions.size : '';
   $('sessionCount').textContent = sessions.size + (sessions.size === 1 ? ' open session' : ' open sessions');
   profileRows.select(activeSession()?.profileId);
@@ -1282,6 +1286,7 @@ document.addEventListener('keydown', event => {
   if (document.querySelector('[role="dialog"]:not(.hidden)')?.getClientRects().length) return;
   event.preventDefault();
   event.stopPropagation();
+  if (files.visible()) files.hide();
   findSession = activeSession();
   $('terminalFind').classList.remove('hidden');
   $('findTerm').focus();
@@ -1748,6 +1753,7 @@ function selectSession(sessionId) {
 }
 
 function focusSession(session) {
+  if (files.fullScreen()) return;
   const input = session.pane.querySelector('.ssh-auth input');
   if (input) input.focus();
   else session.terminal.focus();
@@ -1760,6 +1766,7 @@ function setConnectedStatus(session) {
 }
 
 function disposeSession(session) {
+  files.disconnect(session);
   const sessionId = session.id;
   if (findSession === session) closeFind(false);
   session.reconnectCancelled = true;
@@ -2204,6 +2211,7 @@ async function reconnectSession(sessionId, allowConnected = false) {
   const session = sessions.get(sessionId);
   if (!session || session.reconnecting || !(['error', 'closed'].includes(session.status) || (allowConnected && session.status === 'connected')) || !session.connectionRequest) return;
   const disconnectFirst = session.status === 'connected';
+  if (disconnectFirst) files.disconnect(session);
   session.reconnecting = true;
   session.reconnectCancelled = false;
   session.authPrompt = null;
@@ -2520,7 +2528,7 @@ sessionActionsToggle.addEventListener('click', () => {
 });
 for (const [button, panel] of [['openActive', 'active'], ['openSessions', 'sessions']]) {
   $(button).addEventListener('click', () => {
-    managerOpen = !managerOpen || activeManager !== panel;
+    managerOpen = files.hide() || !managerOpen || activeManager !== panel;
     activeManager = panel;
     updateManagerPanel();
   });
@@ -2537,7 +2545,7 @@ $('showToolbarLabels').addEventListener('change', () => {
   updateToolbarLabels();
 });
 $('openCommands').addEventListener('click', () => {
-  if (managerOpen && activeManager === 'commands') managerOpen = false;
+  if (!files.hide() && managerOpen && activeManager === 'commands') managerOpen = false;
   else { managerOpen = true; activeManager = 'commands'; }
   updateManagerPanel();
 });
@@ -2835,6 +2843,9 @@ function exportTerminal(session) {
 window.shellx.onSessionEvent((event) => {
   const session = sessions.get(event.sessionId);
   if (!session) return;
+  if (event.type === 'sftp-progress') return files.progress(session, event);
+  if (event.type === 'sftp-read') return files.readChunk(session, event);
+  if (event.type === 'error' || event.type === 'closed') files.disconnect(session);
   if (event.type === 'host-trust') {
     showHostTrust(event, showToast);
     return;

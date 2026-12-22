@@ -111,6 +111,7 @@ pub enum Input {
     CancelAuth(String),
 }
 pub struct Session {
+    pub files: std::sync::OnceLock<crate::sftp::Access>,
     pub app: AppHandle,
     pub id: String,
     pub host: String,
@@ -198,7 +199,7 @@ type Entry = (Arc<Session>, oneshot::Sender<()>);
 #[derive(Default)]
 pub struct Sessions(Mutex<HashMap<String, Entry>>);
 impl Sessions {
-    fn get(&self, id: &str) -> Result<Arc<Session>, String> {
+    pub(crate) fn get(&self, id: &str) -> Result<Arc<Session>, String> {
         self.0
             .lock()
             .unwrap()
@@ -216,6 +217,7 @@ pub async fn connect(app: AppHandle, mut request: Request, protocol: String) -> 
     let id = request.session_id.clone();
     let (input, mut rx) = mpsc::channel(256);
     let s = Arc::new(Session {
+        files: Default::default(),
         app: app.clone(),
         id: id.clone(),
         host: request.host.clone(),

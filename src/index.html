@@ -88,6 +88,9 @@
             <svg class="rail-icon rail-commands" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2.5h10v11H3zM6 5.5h4m-4 2.5h4m-4 2.5h2"/></svg>
             <span class="rail-label">Commands</span>
           </button>
+          <button id="openSftp" class="rail-button" type="button" aria-label="SFTP" aria-pressed="false" disabled>
+            <span class="rail-label">SFTP</span>
+          </button>
         </nav>
 
         <aside id="managerPanel" class="manager-panel" aria-label="Saved profiles">
@@ -162,6 +165,7 @@
               <nav id="tabList" class="tab-list" aria-label="Open sessions"></nav>
               <button id="scrollTabsRight" class="tab-scroll" type="button" aria-label="Scroll session tabs right" aria-controls="tabList" title="Scroll tabs right" hidden><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 4 4 4-4 4"/></svg></button>
             </div>
+            <div id="sftpModes" class="fx modes hidden" role="group" aria-label="SFTP view"></div>
             <div class="view-controls" role="group" aria-label="Layout">
               <span class="layout-label">Layout</span>
               <button type="button" data-split-count="1" title="Single view" aria-label="Single view"></button>
@@ -188,6 +192,7 @@
             <button id="findNext" aria-label="Next match">↓</button>
             <button id="findClose" aria-label="Close search">×</button>
           </div>
+          <section id="sftp" class="fx hybrid hidden" aria-label="File manager"></section>
           <section id="terminals" class="terminals" aria-label="Terminal"></section>
           <section id="welcome" class="welcome">
             <div class="welcome-icon">⌘</div>

@@ -4,6 +4,7 @@
 
 - Update `CHANGELOG.md` in the same change whenever any project file is added, modified, or removed. Summarize related edits together and describe the actual result accurately.
 - Write entries in English. Put changes that have not been released under `## Unreleased` at the top, grouped under `### Added`, `### Changed`, `### Fixed`, or `### Removed` as appropriate.
+- Reserve `### Added` for new user-facing capabilities, including extensions to existing features. Use `### Changed` for small refinements, tooling, tests and documentation unless a fix or removal fits better.
 - Include relevant development, build, and documentation changes as well as user-facing changes. Avoid duplicate entries and do not claim changes were tested or released when they were not.
 - Keep previous release sections intact. When preparing a release, move the applicable unreleased entries into a section for that version and date; do not create or publish a release unless requested.
 
@@ -27,7 +28,9 @@
 When the user sends a message consisting only of `update` (case-insensitive), review and commit the intended changes on `main`, preserving unrelated work.
 
 - If all intended changes are documentation-only, push `main` to `origin` and verify the push. Skip `pnpm run release:win`, version bumps, release tags, and publication.
-- Otherwise, run `pnpm run release:win`. Use `pnpm run release:win -Plan` to preview the version or `pnpm run release:win -Version X.Y.Z` when a particular version is intended. The script runs the release checks, pushes the source and version tag, and publishes the Tauri-signed installer, portable ZIP, signature, manifest, and changelog in ShellX. Verify the result and report any blockers. Preserve existing published releases and assets.
+- Otherwise, compare the intended source with the latest published release tag, including earlier commits on `main`. Check that `Unreleased` covers the changes. A new capability warrants a minor increment and resets the patch to zero. Fixes, small improvements and maintenance alone warrant a patch increment. In a mixed release the feature takes precedence.
+- Run `pnpm run release:win -Plan` and check its choice against the review before running `pnpm run release:win`. Use `-Version X.Y.Z` on both commands for a user-selected version. Never advance the major version, including the move to `1.0.0`, without an explicit user decision. Flag incompatible changes for that decision.
+- The script runs the release checks, pushes the source and version tag, and publishes the Tauri-signed installer, portable ZIP, signature, manifest, and changelog in ShellX. Verify the result and report any blockers. Preserve existing published releases and assets.
 
 ## Signed Windows packages
 
