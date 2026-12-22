@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.10.0](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.10.0) — 2026-12-22
+
 ### Added
 
 - Browse remote and local files over an existing SSH connection in Sidebar, Split or Files view. Queue uploads and downloads, pause or cancel transfers and manage folders without leaving ShellX.
