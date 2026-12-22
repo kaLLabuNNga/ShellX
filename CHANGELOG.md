@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Refresh the README with light and dark screenshots of the terminal and SFTP Split view. Clarify Windows downloads, updates, connection options, file transfers, backup steps and keyboard shortcuts.
+
 ## [0.10.0](https://github.com/kaLLabuNNga/ShellX/releases/tag/v0.10.0) — 2026-12-22
 
 ### Added

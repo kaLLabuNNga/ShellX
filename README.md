@@ -1,58 +1,88 @@
 # ShellX
 
-**Remote Workspace**
+ShellX is a Windows x64 terminal for managing switches, routers and servers. Connect over SSH, Telnet or serial, open a local PowerShell session and work in up to eight panes at once. The built-in SFTP file manager uses your SSH connection to transfer files and folders.
 
-Manage switches, routers and servers from one Windows workspace. Connect over SSH, Telnet or a serial console from the title bar. Reuse [recent commands](#recent-commands) from the sidebar and work on up to eight terminals side by side.
-
-**[Download ShellX for Windows](https://github.com/kaLLabuNNga/ShellX/releases/latest)** · [All releases and release notes](https://github.com/kaLLabuNNga/ShellX/releases)
+**[Download ShellX for Windows](https://github.com/kaLLabuNNga/ShellX/releases/latest)** · [Release notes](https://github.com/kaLLabuNNga/ShellX/releases) · [Report a problem](https://github.com/kaLLabuNNga/ShellX/issues/new)
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/shellx-screenshot-light.png">
-  <img src="docs/shellx-screenshot.png" alt="ShellX with connection and session controls in one title bar. Recent Commands below the saved profiles lists the three commands shown in the switch terminal.">
+  <img src="docs/shellx-screenshot.png" alt="ShellX showing a switch interface table with highlighted port states, three colored session tabs, saved profiles and recent commands.">
 </picture>
 
-Choose the Windows installer (`-setup.exe`) or extract the portable ZIP and open `ShellX.exe`. The separate `-updater.exe` asset is for in-app updates. ShellX requires the Microsoft Edge WebView2 Runtime. ShellX verifies updates with the Tauri signature. Windows SmartScreen can still show a warning for downloads without a Windows publisher signature.
+[Installation](#install-and-update-shellx) · [Connections](#connect-to-a-device) · [SFTP](#transfer-files-over-ssh) · [Profiles and commands](#keep-devices-and-commands-organized) · [Backups](#back-up-or-transfer-your-device-library) · [Multiple sessions](#work-across-sessions) · [Shortcuts](#terminal-shortcuts-and-logging) · [Privacy](#optional-usage-statistics) · [Help](#help-and-feedback)
+
+## Install and update ShellX
+
+Open the [latest release](https://github.com/kaLLabuNNga/ShellX/releases/latest) and choose one file under **Assets**. You need Windows x64 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
+
+| Edition | File | Getting started |
+| --- | --- | --- |
+| Installer | `ShellX-<version>-windows-x64-setup.exe` | Run the installer for your Windows account. Choose this edition for in-app updates. |
+| Portable | `ShellX-<version>-windows-x64.zip` | Extract the whole ZIP to a folder and open `ShellX.exe`. |
+
+You can ignore `-updater.exe`, `.sig` and `latest.json` for manual installation. ShellX verifies in-app updates with a Tauri signature. Windows SmartScreen may still warn about downloads without a Windows publisher signature.
+
+ShellX checks for updates at startup. To check manually, open **Settings → Updates → Check for updates**. Finish any transfers and save your work before updating.
+
+- **Installed copy** — Select **Install update…** and confirm. ShellX closes your sessions during installation.
+- **Portable copy** — Select **Open downloads**, download the new ZIP, close ShellX and replace the extracted files.
+- **Versions 0.9.0–0.9.2** — These versions use the previous update URL. Download the latest installer or ZIP manually once.
 
 ## Connect to a device
 
-Choose a protocol on the left of the title bar. The sliders button next to **Connect** opens **Connection options**. On the right, use the chevron to show or hide session actions and the gear to open **Settings**.
+1. Choose **SSH** in the title bar, enter the device address or DNS name and press **Enter** or click **Connect**.
+2. On the first connection, verify the SHA-256 fingerprint with the device administrator or through a trusted console before choosing **Trust and remember**.
+3. Sign in when prompted. To reuse the connection, right-click its tab and choose **Save as profile…**.
 
-| Connection | How to start |
+Use the sliders beside **Connect** for **Connection options**, including the login and port (SSH defaults to 22, Telnet to 23). The gear opens **Settings**. The chevron on the right shows or hides session actions.
+
+| Connection | Options |
 | --- | --- |
-| SSH | Choose **SSH**, enter the IP address or DNS name in the connection bar, and press **Enter** or click **Connect**. Choose a saved login under **Connection options**, or enter your credentials when prompted. On the first connection, verify the device fingerprint before choosing **Trust and remember**. |
-| Telnet | Choose **Telnet**, enter the address, and press **Enter** or click **Connect**. Sign in at the device prompt or choose a saved login under **Connection options** for standard username and password prompts. Telnet sends credentials and commands in plain text, so use it only on a trusted network. |
-| Serial | Plug in your console adapter, choose **Serial** and select its COM port. **Connection options** lets you refresh the port list and match the device settings. The defaults are 9600 baud, 8 data bits, no parity, 1 stop bit and no flow control. |
+| SSH | Use an interactive prompt, a password, a private key file or an SSH agent. For key files, choose the private key when connecting. |
+| Telnet | Enter the address and press **Enter**. Sign in at the device prompt or choose a saved login for standard username and password prompts. Telnet sends credentials and commands in plain text. Use it only on a trusted network. |
+| Serial | Plug in the console adapter, choose **Serial** and select its COM port. Refresh the port list and match the device settings in **Connection options**. Defaults are 9600 baud, 8 data bits, no parity, 1 stop bit and no flow control. |
+| Local | Choose **Local terminal** in the title bar to start Windows PowerShell on this PC. Local sessions are excluded from **Send to All**. |
 
-If a known SSH device presents a different host key, ShellX shows the old and new SHA-256 fingerprints. Verify the new fingerprint through a trusted channel, such as a serial console, before choosing **Replace trusted key**.
+**If an SSH host key changes**, ShellX shows the old and new fingerprints. Verify the new one independently before choosing **Replace trusted key**.
 
-Choose **No saved login** in **Connection options** to keep quick connections independent of your default account, even after restarting ShellX. Saved profiles use their own login settings. If an SSH password profile has no stored password, enter it in the terminal after host verification. Press **Ctrl+C** at the SSH username or password prompt to cancel without submitting your input.
+Choose **No saved login** in **Connection options** to ignore your default account for quick connections, even after restarting ShellX. Saved profiles use their own login settings. If a password profile has no stored SSH password, enter it in the terminal after host verification. Press **Ctrl+C** at the SSH username or password prompt to cancel.
 
-For devices that require a second factor after a key, SSH agent or password login, enter the requested response in the session tab. Recognized one-time codes appear as you type. The field is cleared after submission, outside the terminal history and session log.
-
-Choose **Local terminal** in the title bar to start PowerShell on this PC. Local sessions are excluded from **Send to All**.
+For devices that require a second factor, enter the response in the session tab. Recognized one-time codes appear as you type. ShellX clears the field after submission and keeps the response out of terminal history and session logs.
 
 ## Transfer files over SSH
 
-Select a connected SSH tab and click **SFTP** in the left rail. The server must support the SFTP subsystem. **Sidebar** keeps the terminal beside the server files. **Split** shows both folders above a resizable terminal. **Files** expands the transfer queue. Click **SFTP** again to return to the terminal.
+Select a connected **SSH** tab and click **SFTP** in the left rail. The server must support SFTP. **Sidebar** shows server files beside the terminal. Choose **Split** to see the server on the left and your PC on the right. Drag the **Terminal** bar to resize the terminal below them.
 
-Double-click a folder to open it. Select files or folders with **Ctrl+click**, then choose **Download** or **Upload**. Double-clicking a regular file starts a transfer immediately. Downloads go to your Windows Downloads folder until you choose another folder.
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/shellx-sftp-light.png">
+  <img src="docs/shellx-sftp.png" alt="ShellX in Split view with a server backup directory on the left, a local Windows folder on the right, two transfers in the queue and the SSH terminal below.">
+</picture>
 
-Drag a selection between the two file lists to copy it. Drop on a folder to copy into it, or elsewhere in the list to use the current directory. You can also drag files and folders from Windows Explorer into the server list. In **Sidebar**, drag server items onto **Download to**, or use **… → Upload folder** to choose a local folder.
+### Copy files and folders
 
-Each folder has one queue entry and includes its empty subfolders. ShellX skips links and special files in the two file lists. An existing destination with the same name stops that item. Cancelling leaves completed files and folders in place.
+- **Choose a destination.** Open a folder by double-clicking it. Downloads go to your Windows Downloads folder until you choose another folder under **Download to** or in the **Local** pane.
+- **Start a transfer.** Select files or folders with **Ctrl+click**, then choose **Download** or **Upload**. Double-clicking a regular file starts a transfer immediately.
+- **Drag and drop.** Drag between the two lists or from Windows Explorer into the server list. Drop on a folder to copy into it, or on the list background to use the current directory. In **Sidebar**, drag server items onto **Download to** or use **… → Upload folder…**.
+- **Manage folders.** Use **New folder** on either side. Right-click a server item to rename or permanently delete it. Only empty directories can be deleted.
 
-Switching views or tabs leaves transfers running. Pause, resume or cancel them in **Transfers**. Disconnecting ends the queue for that session. An interrupted upload may leave a temporary `.part` file on the server.
+### Manage transfers
+
+**Files** expands the queue. Pause, resume or cancel items under **Transfers**. Click **SFTP** again to return to the terminal. Switching views or tabs leaves transfers running. Disconnecting ends the queue for that session.
+
+Each folder has one queue entry and includes empty subfolders. ShellX skips links and special files. **ShellX does not overwrite files or merge folders.** If the destination name already exists, rename the item or choose another folder and retry. Cancelling leaves completed files and folders in place. An interrupted upload may leave a temporary `.part` file on the server.
 
 ## Keep devices and commands organized
+
+- **Profiles** lists saved SSH and Telnet connections. Use **New** to add a profile or folder. Right-click a folder and choose **Open all sessions** to start its profiles and those in subfolders in parallel. Each tab handles its own login. ShellX prompts for private key files one profile at a time.
+- **Active** lists open sessions. Use **+** beside an SSH or Telnet session to save it as a profile. Drag navigation labels or tabs to reorder them.
+- **Settings → Connections → Manage logins…** lets you save reusable credentials and choose a default account. Passwords are stored locally in Windows Credential Manager. Deleting a shared login switches linked profiles to interactive sign-in.
+- **Commands** keeps frequently used commands in searchable folders. Check the recipients above the list before selecting a command. Right-click a saved command or use **···** beside a profile to edit or duplicate it.
+
+### Tab colors
 
 In a new or existing profile, choose **Tab color** from eight presets or use **Custom**. The first swatch restores the default. Backups include profile colors. Older ShellX builds may reject backups containing the new color field.
 
 Right-click a tab and choose **Tab color…** to change just that tab until you close it. For a saved connection, check **Save as profile color** to update the profile and all its tabs that follow the profile color. Other tabs with their own colors keep them.
-
-- **Profiles** shows the name, protocol, and address of each saved device in one row. Use **New** to add a profile or folder. Right-click a folder and choose **Open all sessions** to start its profiles and those in its subfolders in parallel. Each tab handles its own login. ShellX prompts for private key files one profile at a time.
-- **Active** lists open sessions. Use **+** beside a session to save it as a profile. Drag the vertical navigation labels or the open tabs to reorder them.
-- **Manage logins** stores reusable credentials and lets you choose a default account. Open it from **Settings → Connections** or **Connection options**. Saved passwords are encrypted locally using Windows protection.
-- **Commands** keeps frequently used commands in searchable folders. Check the recipients above the list before selecting a command. Right-click a saved command or use the **···** button beside a profile to edit or duplicate it.
 
 ### Recent Commands
 
@@ -68,19 +98,32 @@ Under **Settings → Recent Commands**, you can set the limit from 1 to 1,000, p
 
 ## Back up or transfer your device library
 
-Open **Settings → Import & Export** to save profiles, commands, folders and saved login assignments. Choose **Without passwords** for a readable JSON file. Anyone with the file can read its device addresses, usernames and command text, including any secrets you typed into a command.
+Open **Settings → Import & Export** and select **Export…** to save profiles, commands, folders and login assignments.
 
-For a move to another PC, choose **With passwords** and set a separate backup password. This encrypts the whole file, including the saved device passwords. Keep the backup password somewhere safe. You need it to restore the file.
+| Export option | What the file contains |
+| --- | --- |
+| **Include saved passwords** unchecked (default) | Readable JSON. Anyone with the file can read device addresses, usernames and command text, including secrets written in commands. |
+| **Include saved passwords** checked | The entire backup, including saved device passwords, is encrypted with a separate backup password. Keep that password safe. You need it to restore the file. |
 
-On the destination PC, choose **Import backup…**, open the file and review the preview. Existing entries are skipped by default. Choose **Update existing entries** to apply changes to matching records. A backup without passwords preserves passwords already stored on that PC. Imported passwords are saved in Windows Credential Manager. Select any private key files on the destination PC and verify SSH server fingerprints when connecting.
+To restore a backup or move to another PC, open **Settings → Import & Export** on the destination PC.
 
-Check changes to hosts, ports, protocols and login assignments before approving password reuse. If an older profile has an invalid host, the preview names it. You can keep all profiles in a recovery export with or without passwords. Correct the host in the profile editor before connecting.
+1. Select **Import… → Choose file…**, open the backup and enter the backup password if prompted.
+2. Review the preview. Existing entries are skipped by default. Choose **Update existing entries** to apply changes to matching records. Check hosts, ports, protocols and login assignments before approving password reuse.
+3. Confirm the import. A backup without passwords preserves passwords already stored on that PC. ShellX saves imported passwords in Windows Credential Manager. Select your private key files on the destination PC and verify SSH server fingerprints when connecting.
 
-If a profile or login change fails, check the message and retry. ShellX attempts to restore the previous password if the library cannot be saved. Deleting a shared login switches linked profiles to interactive sign-in.
+If an older profile has an invalid host, the preview names it. A recovery export keeps all profiles, with or without passwords. Correct the host in the profile editor before connecting. If a profile or login change fails, check the message and retry. ShellX attempts to restore the previous password if the library cannot be saved.
 
 ## Work across sessions
 
-The status bar shows the focused session’s connection duration in hours, minutes and seconds. Switching tabs preserves each timer. A reconnect starts a new timer.
+### Layouts and group input
+
+- **Layout** on the tab bar offers a single terminal, two terminals side by side or stacked, and a four-terminal grid. Open **More layouts** with the chevron for 3, 5, 6, 7 or 8 panes.
+- **Switch panes.** Select a tab outside the layout to replace the session in the outlined pane. The previous session stays open. Use the selector below a pane to see full destinations or swap two visible sessions. Session numbers stay with their tabs when you reorder them.
+- **Send to All** sends typed input, saved commands and recent commands to multiple devices. Click the target count to choose recipients. Check the amber tab icons before typing. PowerShell input stays local. Returning to a connected device resumes group input. Reconnecting preserves the selection. Closing the last device tab turns **Send to All** off.
+
+If ShellX cannot queue a command, it names the affected sessions and does not retry automatically. Check the device output before sending again. A queued command can still fail on the device.
+
+### Safe Paste
 
 **Safe Paste** opens an editor only for multiline text. Check the recipients and edit the commands before choosing **Paste**, or press **Esc** to cancel. ShellX removes trailing line breaks by default. Clear **Remove trailing line breaks** to keep them. Internal line breaks can still execute commands. A change to the targets or their input while the editor is open cancels the paste.
 
@@ -88,11 +131,9 @@ Single commands paste directly without trailing line breaks, including with **Se
 
 Safe Paste is on by default. Turn it off in **Settings → Terminal** to paste directly with all line breaks intact. It applies to pasting into terminals, including right-click paste and keyboard shortcuts. Saved commands and Recent Commands keep their existing behavior.
 
-Use the **Layout** buttons on the tab bar for a single terminal, two terminals side by side or stacked, or a four-terminal grid. Open **More layouts** with the chevron for 3, 5, 6, 7 or 8 terminals. Selecting a tab that is outside the layout replaces the session in the outlined pane. The previous session stays open. Use the selector below a pane to see full destinations or swap two visible sessions. To run the same command on several devices, turn on **Send to All** and open the target count next to the switch to choose the recipients. Amber icons mark the tabs that will receive input. The selection applies to typed input, the Command Manager and Recent Commands. The bottom status bar shows the focused session’s connection details and the number of open sessions.
+### Connection duration and reconnects
 
-Session numbers stay with their tabs when you reorder them. In PowerShell, commands and input stay local. Returning to a connected device resumes group input. Reconnecting preserves the selection. Closing the last device tab turns **Send to All** off.
-
-If ShellX cannot queue a command, it names the affected sessions and does not retry automatically. Check the device output before sending again. A queued command can still fail on the device.
+The status bar shows the number of open sessions, the focused connection and its duration in hours, minutes and seconds. Switching tabs preserves each timer. A reconnect starts a new timer.
 
 Under **Settings → Connections**, toggle **Automatic reconnect** for interrupted SSH and Telnet connections. It is off by default. When enabled, ShellX retries up to three times. Edit a saved profile and set **Automatic reconnect** to **On** or **Off** to override the global setting, or select **Use global setting** to follow it.
 
@@ -100,15 +141,23 @@ Right-click a tab to restart or duplicate its session. If a connection fails, pr
 
 ShellX reads saved passwords again for each connection, including retries and duplicates. If you entered an SSH password or key passphrase manually, enter it again when prompted. If you changed the target or login assignment of a password profile, open the updated profile to start a new session.
 
-## Find and save terminal output
+## Terminal shortcuts and logging
 
-Press **Ctrl+F** to search the terminal history. Enable **Global Logging** in the upper-right toolbar or under **Settings → Logging** to record new connections and reconnects automatically. Profiles can inherit that setting, always log or never log automatically, and can use a separate folder. Each connection gets a log named after the profile or device and the local date and time. The default location is **Documents → ShellX Logs**. Choose **Start logging** in the toolbar to record output as it arrives. If you already ran a command and want to keep the result, right-click the tab and choose **Save terminal output…** to export the text still in its history as a UTF-8 text file.
+| Default shortcut | Action |
+| --- | --- |
+| **Ctrl+F** | Find text in the terminal history. |
+| **Ctrl+Shift+C** | Copy the selection. |
+| **Ctrl+Shift+V** | Paste from the clipboard. |
 
-## Make the terminal easier to read
+- **Save previous output.** Right-click the tab and choose **Save terminal output…** to export the text still in its history as a UTF-8 text file.
+- **Record from now on.** Choose **Start logging** in the toolbar.
+- **Record new sessions automatically.** Enable **Global Logging** in the upper-right toolbar or under **Settings → Logging**. Each new connection or reconnect gets a log named after the profile or device and the local date and time. The default folder is **Documents → ShellX Logs**. Profiles can override both automatic logging and the folder.
 
-Choose a light or dark theme under **Settings → Appearance**. Use **Settings → Terminal** to customize fonts, colors, keyboard shortcuts, or syntax highlighting. Cisco syntax highlighting is enabled by default to help you spot interface names and port states in command output.
+## Customize the terminal
 
-Under **Terminal customization**, adjust the font, size, line spacing, cursor, colors and history length. You can also choose keyboard shortcuts and control whether selecting text copies it and right-clicking pastes it.
+- **Settings → Appearance** switches between light and dark themes.
+- **Settings → Terminal → Customize…** lets you adjust the font, size, line spacing, cursor, colors, history length and keyboard shortcuts. By default, releasing the mouse after selecting text copies it and right-clicking pastes it. You can turn either action off here.
+- **Settings → Terminal → Syntax highlighting → Configure…** lets you change Cisco highlighting and define custom matches. Cisco highlighting is enabled by default to help you spot interface names and port states.
 
 ## Optional usage statistics
 
@@ -118,10 +167,18 @@ After you opt in, ShellX sends app starts, successful connections (SSH, Telnet, 
 
 Turning sharing off stops future events and removes the ID locally. Previously sent events remain in PostHog. Turning sharing back on creates a new ID. Neither the ID nor the preference is part of a library backup.
 
-## Support ShellX
+## Help and feedback
 
-- **Give feedback.** [Open a GitHub issue](../../issues/new) to report a bug or suggest an improvement. For bugs, include your ShellX version and the steps to reproduce the problem. For suggestions, tell us what you were trying to do.
-- **Spread the word.** If ShellX helps you, star this repository or share [the ShellX download page](../../releases/latest) with a colleague.
+| Problem | What to check |
+| --- | --- |
+| **SFTP** is unavailable | Select a connected SSH tab. SFTP is unavailable for Telnet, serial and local sessions. |
+| **Server declined SFTP** | Check with the server administrator that the SFTP subsystem is enabled and allowed for your account. SSH shell access alone may still work. |
+| A serial adapter is missing | Connect the adapter, select **Serial** and refresh the COM port list in **Connection options**. |
+| A connection dropped | Focus the failed terminal and press **R** to reconnect. Check the [reconnect settings](#connection-duration-and-reconnects) for automatic retries. |
+
+[Open a GitHub issue](https://github.com/kaLLabuNNga/ShellX/issues/new) to report a bug or suggest an improvement. For bugs, include the ShellX version from **Settings → Updates**, your Windows version, the connection type and the steps to reproduce the problem. Remove passwords, keys, hostnames and other private information from logs and screenshots before sharing them.
+
+If ShellX helps you, star this repository or share [the download page](https://github.com/kaLLabuNNga/ShellX/releases/latest) with a colleague.
 
 ## Development
 
@@ -134,9 +191,3 @@ Copyright © 2026 Tino Krampitz
 ShellX is licensed under the [GNU General Public License v3.0 only](LICENSE).
 
 The Windows installer and portable ZIP include `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt`, and `SOURCE-CODE.txt`. The latter points to the exact release tag or the matching source archive provided alongside an unpublished preview. The third-party notices identify the dependency versions and their source locations.
-
-## Update ShellX
-
-ShellX 0.9.0 through 0.9.2 use the previous update URL. Download a newer installer or portable ZIP manually from the release page above to switch to the new update feed.
-
-ShellX checks for updates at startup and under **Settings → Updates**. On a Windows installation, select **Install update…** and confirm to start the download. The portable ZIP opens the download page so you can replace your copy manually.
